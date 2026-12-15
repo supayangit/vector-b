@@ -9,7 +9,7 @@ RUN apt-get update \
     && corepack prepare pnpm@11.15.1 --activate
 
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 RUN pnpm install --prod --frozen-lockfile
 
 COPY . .
