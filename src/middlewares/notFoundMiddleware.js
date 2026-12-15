@@ -1,0 +1,11 @@
+// Not Found Middleware
+// - return 404 for undefined routes
+
+export const notFoundMiddleware = (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route ${req.originalUrl} not found`
+  });
+};
+
+export default notFoundMiddleware

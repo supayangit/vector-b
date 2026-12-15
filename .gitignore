@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+uploads/
+logs/
+
+# Local staging directories for video upload processing (not committed)
+uploads/raw/
+uploads/hls/
+uploads/posters/

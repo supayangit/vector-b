@@ -1,0 +1,11 @@
+# pnpm 11 config for the realx-server deploy (Render builds this repo standalone).
+# The "pnpm" field in package.json is no longer read by pnpm; build-script approvals
+# live here. Key must be `allowBuilds` on pnpm >= 10.26 / v11 ("onlyBuiltDependencies"
+# was removed in v11 and is silently ignored).
+# - ffmpeg-static:      install script downloads the ffmpeg binary (missing => spawn ENOENT)
+# - msgpackr-extract:   install script builds native module (via bullmq -> msgpackr)
+# - sharp:              image pipeline native deps
+allowBuilds:
+  ffmpeg-static: true
+  msgpackr-extract: true
+  sharp: true
