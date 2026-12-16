@@ -12,7 +12,7 @@
 import { Worker } from 'bullmq'
 import { createRedis, closeRedisClient, describeRedisUrl, REDIS_URL } from '../config/redis.js'
 import { sanitizeSensitiveOutput } from '../utils/sanitizeSensitiveOutput.js'
-import { testDatabaseConnection, closePool } from '../config/pg.js'
+import { testDatabaseConnectionWithRetry, closePool } from '../config/pg.js'
 import { VIDEO_CLEANUP_QUEUE_NAME } from '../queues/videoCleanupQueue.js'
 import { processCleanupJob } from '../services/admin/video/videoCleanupService.js'
 import { WORKER_SHUTDOWN_TIMEOUT_MS } from '../config/env.js'
@@ -28,7 +28,7 @@ console.log(
 	`[CleanupWorker] Starting — queue=${VIDEO_CLEANUP_QUEUE_NAME} concurrency=${CLEANUP_WORKER_CONCURRENCY} redis=${describeRedisUrl(REDIS_URL)}`
 )
 
-await testDatabaseConnection().catch(async (error) => {
+await testDatabaseConnectionWithRetry().catch(async (error) => {
 	await closePool()
 	logCrash('CleanupWorker', 'postgres-startup-failure', error)
 	throw new Error('Cleanup worker PostgreSQL startup failed')

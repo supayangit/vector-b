@@ -17,7 +17,7 @@
 
 import { Worker } from 'bullmq'
 import { createRedis, closeRedisClient, REDIS_URL } from '../config/redis.js'
-import { testDatabaseConnection, closePool } from '../config/pg.js'
+import { testDatabaseConnectionWithRetry, closePool } from '../config/pg.js'
 import {
 	CATEGORY_VELOCITY_QUEUE_NAME,
 	CATEGORY_VELOCITY_JOB_NAME,
@@ -37,7 +37,7 @@ const VELOCITY_WINDOW_HOURS = 72
 logProcessStartup('CategoryVelocityWorker', { queue: CATEGORY_VELOCITY_QUEUE_NAME, windowHours: VELOCITY_WINDOW_HOURS })
 
 // Verify the process-local shared pool before registering or consuming work.
-await testDatabaseConnection().catch(async (error) => {
+await testDatabaseConnectionWithRetry().catch(async (error) => {
 	await closePool()
 	logCrash('CategoryVelocityWorker', 'postgres-startup-failure', error)
 	throw new Error('Category velocity worker PostgreSQL startup failed')

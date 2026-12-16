@@ -1,6 +1,7 @@
 import pg from 'pg'
 import { DATABASE_URL } from './env.js'
 import { assertPostgresEnv } from './envValidation.js'
+import { sanitizeSensitiveOutput } from '../utils/sanitizeSensitiveOutput.js'
 
 const { Pool } = pg
 
@@ -51,20 +52,35 @@ export const getPool = () => {
 }
 
 export const testDatabaseConnection = async ({ timeoutMs = 15000 } = {}) => {
-  let timeout
   try {
-    await Promise.race([
-      getPool().query({ text: 'SELECT 1 AS ok', query_timeout: timeoutMs }),
-      new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(new Error('timeout')), timeoutMs)
-        timeout.unref?.()
-      }),
-    ])
+    await getPool().query({ text: 'SELECT 1 AS ok', query_timeout: timeoutMs })
     return { ok: true }
   } catch (error) {
+    const code = typeof error?.code === 'string' ? error.code : 'none'
+    const message = sanitizeSensitiveOutput(error?.message || 'Unknown PostgreSQL connection error')
+    console.error(`[postgres] Connection check failed (code=${code}): ${message}`)
     throw new Error('PostgreSQL connection check failed', { cause: error })
-  } finally {
-    clearTimeout(timeout)
+  }
+}
+
+export const testDatabaseConnectionWithRetry = async ({
+  attempts = 4,
+  initialDelayMs = 1000,
+  maxDelayMs = 5000,
+  timeoutMs = 15000,
+} = {}) => {
+  let delayMs = initialDelayMs
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await testDatabaseConnection({ timeoutMs })
+    } catch (error) {
+      if (attempt === attempts) {
+        throw new Error(`PostgreSQL startup check failed after ${attempts} attempts`, { cause: error })
+      }
+      console.warn(`[postgres] Startup connection attempt ${attempt}/${attempts} failed; retrying in ${delayMs}ms`)
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+      delayMs = Math.min(delayMs * 2, maxDelayMs)
+    }
   }
 }
 
@@ -107,4 +123,4 @@ export const closePool = async () => {
   await closePromise
 }
 
-export default { getPool, testDatabaseConnection, closePool, query, withTransaction }
+export default { getPool, testDatabaseConnection, testDatabaseConnectionWithRetry, closePool, query, withTransaction }

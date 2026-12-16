@@ -12,6 +12,8 @@ import telemetryRoutes from './telemetryRoutes.js'
 import billingRoutes from './billingRoutes.js'
 import adminRoutes from './admin/index.js'
 import appearanceRoutes from './appearance.routes.js'
+import quoteRoutes from './quoteRoutes.js'
+import topicRoutes from './topicRoutes.js'
 
 const router = express.Router()
 
@@ -30,6 +32,8 @@ router.use('/recommendations', recommendationRoutes)
 router.use('/telemetry', telemetryRoutes)
 router.use('/billing', billingRoutes)
 router.use('/appearance', appearanceRoutes)
+router.use('/quotes', quoteRoutes)
+router.use('/topics', topicRoutes)
 router.use('/admin', adminRoutes)
 
 export default router

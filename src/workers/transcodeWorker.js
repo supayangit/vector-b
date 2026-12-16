@@ -9,7 +9,7 @@ import { Worker } from 'bullmq'
 import { monitorEventLoopDelay } from 'perf_hooks'
 import { createRedis, describeRedisUrl, REDIS_URL } from '../config/redis.js'
 import { sanitizeSensitiveOutput } from '../utils/sanitizeSensitiveOutput.js'
-import { testDatabaseConnection, closePool } from '../config/pg.js'
+import { testDatabaseConnectionWithRetry, closePool } from '../config/pg.js'
 import { updateVideoFields } from '../repositories/videoRepository.js'
 import { isS3Configured } from '../config/s3Client.js'
 import { downloadFileFromStorage } from '../services/video/storageService.js'
@@ -31,7 +31,7 @@ console.log(
 	`[TranscodeWorker] Starting — queue=${VIDEO_QUEUE_NAME} concurrency=${VIDEO_WORKER_CONCURRENCY} redis=${describeRedisUrl(REDIS_URL)}`
 )
 
-await testDatabaseConnection().catch(async (error) => {
+await testDatabaseConnectionWithRetry().catch(async (error) => {
 	await closePool()
 	logCrash('TranscodeWorker', 'postgres-startup-failure', error)
 	throw new Error('Transcode worker PostgreSQL startup failed')

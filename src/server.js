@@ -1,5 +1,5 @@
 import app from "./app.js";
-import { closePool, testDatabaseConnection } from "./config/pg.js";
+import { closePool, testDatabaseConnectionWithRetry } from "./config/pg.js";
 import {
   startStaleProcessingRecovery,
   stopStaleProcessingRecovery,
@@ -24,7 +24,7 @@ let httpServer = null;
 logProcessStartup("API", { nodeEnv: NODE_ENV, port: PORT });
 
 const startServer = async () => {
-  await testDatabaseConnection();
+  await testDatabaseConnectionWithRetry();
   console.log('[postgres] Connection verified');
 
   // Reconcile videos stuck in "processing" (lost Redis data, crash between
