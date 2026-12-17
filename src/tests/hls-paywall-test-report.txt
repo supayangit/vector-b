@@ -1,0 +1,18 @@
+
+--- HLS token endpoint (auth gate) ---
+  ok — token without session → 401
+
+--- HLS stream guard (premium video, live DB) ---
+  ok — premium .m3u8 without token → 403
+  ok — premium .m3u8 with tampered token → 403
+  ok — premium .m3u8 with VALID token → passes guard (404 = static served, file absent)
+  ok — premium .m3u8 with token for a DIFFERENT video → 403
+  ok — premium .m3u8 with EXPIRED token → 403
+
+--- HLS stream guard (free video + posters untouched) ---
+  ok — FREE video .m3u8 without token → passes guard (404 = static served, file absent)
+  ok — posters route is NOT gated (404 = static served, file absent)
+  ok — free video .m3u8 with token → same pass-through (404)
+
+All HLS paywall tests passed
+[state] MongoDB connection closed

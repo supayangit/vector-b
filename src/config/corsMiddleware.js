@@ -1,9 +1,9 @@
-import cors from "cors";
+﻿import cors from "cors";
 import { FRONTEND_URL } from "./env.js";
 
 const allowedOrigins = new Set([
-    "https://realxxx.vercel.app",
-    "https://www.realxxx.vercel.app",
+    "https://VECTORxx.vercel.app",
+    "https://www.VECTORxx.vercel.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     FRONTEND_URL,

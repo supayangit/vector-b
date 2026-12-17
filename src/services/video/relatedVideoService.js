@@ -1,4 +1,4 @@
-import { getVideoById, listRelatedVideoCandidates } from '../../repositories/videoRepository.js'
+import { getPublicVideoById, listRelatedVideoCandidates } from '../../repositories/videoRepository.js'
 import { isValidId } from '../../utils/id.js'
 import { transformVideoToSchema } from "./videoService.js";
 
@@ -74,7 +74,7 @@ const computeMetadataScore = (currentVideo, candidate) => {
 
 export const getRelatedVideos = async (currentVideoId, { page = 1, limit = 20 } = {}) => {
   if (!isValidId(String(currentVideoId || ''))) return { videos: [], totalItems: 0 }
-  const currentVideo = await getVideoById(String(currentVideoId));
+  const currentVideo = await getPublicVideoById(String(currentVideoId));
   if (!currentVideo) return { videos: [], totalItems: 0 };
   if (currentVideo.status !== 'published') return { videos: [], totalItems: 0 }
 

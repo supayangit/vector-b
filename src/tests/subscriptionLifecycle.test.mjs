@@ -1,15 +1,15 @@
-// Subscription lifecycle + entitlement integration test (billing upgrade).
+﻿// Subscription lifecycle + entitlement integration test (billing upgrade).
 //
 // Exercises the FULL billing stack against the REAL app (routes + controller +
 // subscriptionService + entitlementService + Subscription/WebhookEvent models):
 //   Phase A (no DB): auth gates + webhook contract edge cases.
-//   Phase B (DB):    a signed-webhook subscription lifecycle — checkout unlock,
+//   Phase B (DB):    a signed-webhook subscription lifecycle â€” checkout unlock,
 //                    idempotent duplicate, cancel-at-period-end, every status
 //                    transition, stale-period guard, invoice.payment_failed
-//                    graceful ack, deletion — plus the requirePremium middleware
+//                    graceful ack, deletion â€” plus the requirePremium middleware
 //                    unit checks and Subscription model/index validation.
 //
-// Signed events via generateTestHeaderString (local crypto — no Stripe network).
+// Signed events via generateTestHeaderString (local crypto â€” no Stripe network).
 // retrieveSubscription calls with the dummy key fail gracefully by design.
 //
 // Standalone script like the other src/tests/*.test.mjs: exit 0 = pass.
@@ -17,8 +17,8 @@
 import fs from 'node:fs'
 
 // --- env injection MUST happen before app.js / config imports ---------------
-process.env.STRIPE_SECRET_KEY = 'sk_test_realx_local_dummy'
-process.env.STRIPE_WEBHOOK_SECRET = 'whsec_realx_local_test_secret'
+process.env.STRIPE_SECRET_KEY = 'sk_test_VECTOR_local_dummy'
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_VECTOR_local_test_secret'
 
 const lines = []
 const log = (...args) => {
@@ -28,13 +28,13 @@ const log = (...args) => {
 }
 const assert = (condition, message) => {
   if (!condition) throw new Error('ASSERTION FAILED: ' + message)
-  log('  ok —', message)
+  log('  ok â€”', message)
 }
 const assertThrows = async (fn, message) => {
   try {
     await fn()
   } catch {
-    log('  ok —', message)
+    log('  ok â€”', message)
     return
   }
   throw new Error('ASSERTION FAILED (expected throw): ' + message)
@@ -53,7 +53,7 @@ const { getUserEntitlement, deriveEntitlement, FREE_ENTITLEMENT } = await import
 const { requirePremium } = await import('../middlewares/requirePremium.js')
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET
-const stripe = new Stripe('sk_test_realx_local_dummy')
+const stripe = new Stripe('sk_test_VECTOR_local_dummy')
 
 const signAndSend = async (event) => {
   const payload = JSON.stringify(event)
@@ -85,25 +85,25 @@ const runPhaseA = async () => {
   let res = await request(app).get('/api/billing/entitlement')
   assert(
     res.status >= 400 && res.body.success === false,
-    'entitlement without session → rejected (401 with DB wired, 500 while requireAuth cannot resolve sessions)'
+    'entitlement without session â†’ rejected (401 with DB wired, 500 while requireAuth cannot resolve sessions)'
   )
 
   res = await request(app).post('/api/billing/webhook').set('Content-Type', 'application/json').send({ type: 'checkout.session.completed' })
-  assert(res.status === 400 && res.body.success === false, 'webhook without signature → 400')
+  assert(res.status === 400 && res.body.success === false, 'webhook without signature â†’ 400')
 
   res = await request(app)
     .post('/api/billing/webhook')
     .set('Content-Type', 'application/json')
     .set('stripe-signature', 'not-a-signature')
     .send({ type: 'checkout.session.completed' })
-  assert(res.status === 400 && res.body.success === false, 'malformed signature → 400')
+  assert(res.status === 400 && res.body.success === false, 'malformed signature â†’ 400')
 
   res = await request(app)
     .post('/api/billing/webhook')
     .set('Content-Type', 'application/json')
     .set('stripe-signature', 't=1,v1=deadbeef')
     .send('{"type": "checkout.session.completed"') // truncated JSON
-  assert(res.status === 400 && res.body.success === false, 'malformed event body → 400')
+  assert(res.status === 400 && res.body.success === false, 'malformed event body â†’ 400')
 
   log('Phase A passed')
 }
@@ -112,25 +112,25 @@ const runPhaseA = async () => {
 const runEntitlementPolicy = async () => {
   log('\n--- Entitlement policy (pure) ---')
 
-  assert(deriveEntitlement({ status: null }).premium === false, 'null status → free')
-  assert(deriveEntitlement({ status: 'active' }).premium === true, 'active → premium')
-  assert(deriveEntitlement({ status: 'trialing' }).premium === true, 'trialing → premium')
-  assert(deriveEntitlement({ status: 'past_due' }).premium === true, 'past_due → premium (grace policy)')
-  assert(deriveEntitlement({ status: 'canceled' }).premium === false, 'canceled → free')
-  assert(deriveEntitlement({ status: 'unpaid' }).premium === false, 'unpaid → free')
-  assert(deriveEntitlement({ status: 'incomplete' }).premium === false, 'incomplete → free')
-  assert(deriveEntitlement({ status: 'incomplete_expired' }).premium === false, 'incomplete_expired → free')
-  assert(deriveEntitlement({ status: 'paused' }).premium === false, 'paused → free')
+  assert(deriveEntitlement({ status: null }).premium === false, 'null status â†’ free')
+  assert(deriveEntitlement({ status: 'active' }).premium === true, 'active â†’ premium')
+  assert(deriveEntitlement({ status: 'trialing' }).premium === true, 'trialing â†’ premium')
+  assert(deriveEntitlement({ status: 'past_due' }).premium === true, 'past_due â†’ premium (grace policy)')
+  assert(deriveEntitlement({ status: 'canceled' }).premium === false, 'canceled â†’ free')
+  assert(deriveEntitlement({ status: 'unpaid' }).premium === false, 'unpaid â†’ free')
+  assert(deriveEntitlement({ status: 'incomplete' }).premium === false, 'incomplete â†’ free')
+  assert(deriveEntitlement({ status: 'incomplete_expired' }).premium === false, 'incomplete_expired â†’ free')
+  assert(deriveEntitlement({ status: 'paused' }).premium === false, 'paused â†’ free')
 
   const stale = new Date(Date.now() - 48 * 60 * 60 * 1000)
   assert(
     deriveEntitlement({ status: 'active', currentPeriodEnd: stale }).premium === false,
-    'active + periodEnd 48h past → free (stale webhook guard)'
+    'active + periodEnd 48h past â†’ free (stale webhook guard)'
   )
   const fresh = new Date(Date.now() + 24 * 60 * 60 * 1000)
   assert(
     deriveEntitlement({ status: 'active', currentPeriodEnd: fresh, cancelAtPeriodEnd: true }).premium === true,
-    'active + cancelAtPeriodEnd (period in future) → premium (access until period end)'
+    'active + cancelAtPeriodEnd (period in future) â†’ premium (access until period end)'
   )
   assert(deriveEntitlement({ status: 'past_due', currentPeriodEnd: stale }).premium === true, 'past_due exempt from stale guard')
   assert(FREE_ENTITLEMENT.tier === 'free', 'FREE_ENTITLEMENT shape')
@@ -143,7 +143,7 @@ const runPhaseB = async () => {
   // Hoisted for the finally-block cleanup (independent of where the try fails).
   const runId = Date.now().toString(36)
   const marker = `pgtest-lifecycle-${runId}`
-  const user = await createTestUser({ email: `${marker}@realx.test`, name: marker })
+  const user = await createTestUser({ email: `${marker}@VECTOR.test`, name: marker })
   const subscriptionId = `${marker}-sub`
 
   try {
@@ -170,16 +170,16 @@ const runPhaseB = async () => {
 
     // --- initial state: free (no subscription) + clean auth gate ---
     let res = await request(app).get('/api/billing/entitlement')
-    assert(res.status === 401 && res.body.success === false, 'entitlement without session → 401 (DB wired)')
+    assert(res.status === 401 && res.body.success === false, 'entitlement without session â†’ 401 (DB wired)')
     res = await request(app).post('/api/billing/checkout').send({})
-    assert(res.status === 401 && res.body.success === false, 'checkout without session → 401')
+    assert(res.status === 401 && res.body.success === false, 'checkout without session â†’ 401')
     res = await request(app).post('/api/billing/portal').send({})
-    assert(res.status === 401 && res.body.success === false, 'portal without session → 401')
+    assert(res.status === 401 && res.body.success === false, 'portal without session â†’ 401')
 
     let ent = await getUserEntitlement(userId)
-    assert(ent.tier === 'free' && ent.premium === false, 'no subscription → free')
+    assert(ent.tier === 'free' && ent.premium === false, 'no subscription â†’ free')
 
-    // --- checkout.session.completed → Subscription + projection + ledger ---
+    // --- checkout.session.completed â†’ Subscription + projection + ledger ---
     res = await signAndSend({
       id: evtId('checkout'),
       object: 'event',
@@ -196,7 +196,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200 && res.body.received === true, 'checkout.session.completed → 200 acked')
+    assert(res.status === 200 && res.body.received === true, 'checkout.session.completed â†’ 200 acked')
 
     const subDoc = await waitFor(async () => findSubscriptionByStripeId(subscriptionId), 15000, 'Subscription created')
     assert(subDoc.userId === userId, 'Subscription.userId set')
@@ -209,8 +209,8 @@ const runPhaseB = async () => {
     assert(ledgerRow && ledgerRow.processedAt instanceof Date, 'WebhookEvent ledger row marked processed')
 
     ent = await getUserEntitlement(userId)
-    assert(ent.tier === 'premium' && ent.premium === true && ent.status === 'active', 'entitlement → premium after checkout')
-    log('  ok — checkout unlock (Subscription + entitlement + ledger)')
+    assert(ent.tier === 'premium' && ent.premium === true && ent.status === 'active', 'entitlement â†’ premium after checkout')
+    log('  ok â€” checkout unlock (Subscription + entitlement + ledger)')
 
     // --- duplicate delivery of the same event id ---
     res = await signAndSend({
@@ -228,18 +228,18 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200 && res.body.duplicate === true, 'duplicate event → 200 {duplicate: true}')
+    assert(res.status === 200 && res.body.duplicate === true, 'duplicate event â†’ 200 {duplicate: true}')
     assert((await countSubscriptions({ stripeSubscriptionId: subscriptionId })) === 1, 'duplicate did not duplicate the Subscription row')
-    log('  ok — duplicate delivery idempotent')
+    log('  ok â€” duplicate delivery idempotent')
 
-    // --- customer.subscription.created (same subscription) → converges ---
+    // --- customer.subscription.created (same subscription) â†’ converges ---
     res = await signAndSend({ id: evtId('sub_created'), object: 'event', type: 'customer.subscription.created', data: { object: subscriptionObject('active') } })
-    assert(res.status === 200, 'subscription.created → 200 acked')
+    assert(res.status === 200, 'subscription.created â†’ 200 acked')
     assert((await countSubscriptions({ stripeSubscriptionId: subscriptionId })) === 1, 'subscription.created upsert converged (no new row)')
     const withPrice = await findSubscriptionByStripeId(subscriptionId)
     assert(withPrice.stripePriceId === priceId, 'stripePriceId synced from subscription items')
     assert(withPrice.currentPeriodEnd instanceof Date, 'currentPeriodEnd hydrated from the subscription snapshot')
-    log('  ok — subscription.created idempotent upsert + priceId sync')
+    log('  ok â€” subscription.created idempotent upsert + priceId sync')
 
     // --- cancel-at-period-end: status stays active, flag flips ---
     res = await signAndSend({
@@ -248,33 +248,33 @@ const runPhaseB = async () => {
       type: 'customer.subscription.updated',
       data: { object: subscriptionObject('active', { cancel_at_period_end: true }) },
     })
-    assert(res.status === 200, 'cancel-at-period-end update → 200 acked')
+    assert(res.status === 200, 'cancel-at-period-end update â†’ 200 acked')
     await waitFor(async () => findSubscriptionByStripeId(subscriptionId).then((d) => (d?.cancelAtPeriodEnd ? d : null)), 15000, 'cancelAtPeriodEnd sync')
     ent = await getUserEntitlement(userId)
     assert(ent.premium === true && ent.cancelAtPeriodEnd === true, 'entitlement: premium + cancelAtPeriodEnd=true (access until period end)')
-    log('  ok — cancel-at-period-end keeps access')
+    log('  ok â€” cancel-at-period-end keeps access')
 
-    // --- trialing → premium ---
+    // --- trialing â†’ premium ---
     res = await signAndSend({ id: evtId('sub_trial'), object: 'event', type: 'customer.subscription.updated', data: { object: subscriptionObject('trialing') } })
-    assert(res.status === 200, 'trialing update → 200 acked')
+    assert(res.status === 200, 'trialing update â†’ 200 acked')
     ent = await waitFor(async () => getUserEntitlement(userId).then((e) => (e.status === 'trialing' && e.premium ? e : null)), 15000, 'trialing entitlement')
-    log('  ok — trialing → premium')
+    log('  ok â€” trialing â†’ premium')
 
-    // --- past_due → premium (grace policy) ---
+    // --- past_due â†’ premium (grace policy) ---
     res = await signAndSend({ id: evtId('sub_due'), object: 'event', type: 'customer.subscription.updated', data: { object: subscriptionObject('past_due') } })
-    assert(res.status === 200, 'past_due update → 200 acked')
+    assert(res.status === 200, 'past_due update â†’ 200 acked')
     ent = await waitFor(async () => getUserEntitlement(userId).then((e) => (e.status === 'past_due' && e.premium ? e : null)), 15000, 'past_due entitlement')
-    log('  ok — past_due → premium (documented grace policy)')
+    log('  ok â€” past_due â†’ premium (documented grace policy)')
 
-    // --- unpaid / incomplete / incomplete_expired → free ---
+    // --- unpaid / incomplete / incomplete_expired â†’ free ---
     for (const status of ['unpaid', 'incomplete', 'incomplete_expired']) {
       res = await signAndSend({ id: evtId(`sub_${status}`), object: 'event', type: 'customer.subscription.updated', data: { object: subscriptionObject(status) } })
-      assert(res.status === 200, `${status} update → 200 acked`)
+      assert(res.status === 200, `${status} update â†’ 200 acked`)
       ent = await waitFor(async () => getUserEntitlement(userId).then((e) => (e.status === status && e.premium === false ? e : null)), 15000, `${status} entitlement`)
-      log(`  ok — ${status} → free`)
+      log(`  ok â€” ${status} â†’ free`)
     }
 
-    // --- stale active: period ended >24h ago, status still active → free ---
+    // --- stale active: period ended >24h ago, status still active â†’ free ---
     const staleEndSec = nowSec - 48 * 60 * 60
     res = await signAndSend({
       id: evtId('sub_stale'),
@@ -282,39 +282,39 @@ const runPhaseB = async () => {
       type: 'customer.subscription.updated',
       data: { object: { ...subscriptionObject('active'), current_period_start: staleEndSec - 100, current_period_end: staleEndSec } },
     })
-    assert(res.status === 200, 'stale-active update → 200 acked')
+    assert(res.status === 200, 'stale-active update â†’ 200 acked')
     ent = await waitFor(async () => getUserEntitlement(userId).then((e) => (e.status === 'active' && e.premium === false ? e : null)), 15000, 'stale guard')
-    log('  ok — stale active (periodEnd 48h past) → free (fail closed)')
+    log('  ok â€” stale active (periodEnd 48h past) â†’ free (fail closed)')
 
-    // --- fresh active again → premium ---
+    // --- fresh active again â†’ premium ---
     res = await signAndSend({ id: evtId('sub_fresh'), object: 'event', type: 'customer.subscription.updated', data: { object: subscriptionObject('active') } })
-    assert(res.status === 200, 'fresh active update → 200 acked')
+    assert(res.status === 200, 'fresh active update â†’ 200 acked')
     ent = await waitFor(async () => getUserEntitlement(userId).then((e) => (e.status === 'active' && e.premium ? e : null)), 15000, 'fresh entitlement')
-    log('  ok — fresh active → premium')
+    log('  ok â€” fresh active â†’ premium')
 
-    // --- invoice.payment_failed with unreachable Stripe → graceful ack ---
+    // --- invoice.payment_failed with unreachable Stripe â†’ graceful ack ---
     res = await signAndSend({
       id: evtId('invoice_failed'),
       object: 'event',
       type: 'invoice.payment_failed',
       data: { object: { id: `in_lc_${runId}`, object: 'invoice', subscription: subscriptionId, customer: customerId, attempt_count: 1 } },
     })
-    assert(res.status === 200 && res.body.received === true, 'invoice.payment_failed (Stripe unreachable) → 200 acked gracefully')
-    log('  ok — invoice.payment_failed graceful when retrieve fails')
+    assert(res.status === 200 && res.body.received === true, 'invoice.payment_failed (Stripe unreachable) â†’ 200 acked gracefully')
+    log('  ok â€” invoice.payment_failed graceful when retrieve fails')
 
-    // --- subscription.deleted → free + canceledAt ---
+    // --- subscription.deleted â†’ free + canceledAt ---
     res = await signAndSend({
       id: evtId('sub_deleted'),
       object: 'event',
       type: 'customer.subscription.deleted',
       data: { object: subscriptionObject('canceled', { canceled_at: nowSec, current_period_end: undefined }) },
     })
-    assert(res.status === 200, 'subscription.deleted → 200 acked')
+    assert(res.status === 200, 'subscription.deleted â†’ 200 acked')
     ent = await waitFor(async () => getUserEntitlement(userId).then((e) => (e.status === 'canceled' && e.premium === false ? e : null)), 15000, 'deletion entitlement')
     const deletedSub = await findSubscriptionByStripeId(subscriptionId)
     assert(deletedSub.status === 'canceled', 'Subscription.status = canceled')
     assert(deletedSub.canceledAt instanceof Date, 'Subscription.canceledAt set on deletion')
-    log('  ok — deletion → free, canceledAt recorded')
+    log('  ok â€” deletion â†’ free, canceledAt recorded')
 
     log('Phase B part 2 passed')
 
@@ -327,26 +327,26 @@ const runPhaseB = async () => {
       r.json = (b) => { r.body = b; return r }
       return r
     }
-    // user currently canceled → free
+    // user currently canceled â†’ free
     let nexted = false
     const resFree = makeRes()
     await requirePremium({ user: { id: userId } }, resFree, () => { nexted = true })
-    assert(nexted === false && resFree.statusCode === 403 && resFree.body?.error === 'PREMIUM_REQUIRED', 'requirePremium: canceled/free user → 403 PREMIUM_REQUIRED')
+    assert(nexted === false && resFree.statusCode === 403 && resFree.body?.error === 'PREMIUM_REQUIRED', 'requirePremium: canceled/free user â†’ 403 PREMIUM_REQUIRED')
     // unauthenticated
     nexted = false
     const resAnon = makeRes()
     await requirePremium({}, resAnon, () => { nexted = true })
-    assert(nexted === false && resAnon.statusCode === 401, 'requirePremium: no user → 401')
+    assert(nexted === false && resAnon.statusCode === 401, 'requirePremium: no user â†’ 401')
     // premium via legacy User.billing fallback (remove the Subscription doc)
     await deleteSubscriptions({ stripeSubscriptionId: subscriptionId })
     await mergeUserBilling(user._id, { tier: 'premium', subscriptionStatus: 'active' })
     nexted = false
     const resPrem = makeRes()
     await requirePremium({ user: { id: userId } }, resPrem, () => { nexted = true })
-    assert(nexted === true && resPrem.statusCode === null, 'requirePremium: premium projection (legacy fallback) → next()')
+    assert(nexted === true && resPrem.statusCode === null, 'requirePremium: premium projection (legacy fallback) â†’ next()')
     ent = await getUserEntitlement(userId)
-    assert(ent.premium === true && ent.status === 'active', 'legacy User.billing fallback → premium')
-    log('  ok — requirePremium middleware (401 / 403 / allow) + legacy fallback')
+    assert(ent.premium === true && ent.status === 'active', 'legacy User.billing fallback â†’ premium')
+    log('  ok â€” requirePremium middleware (401 / 403 / allow) + legacy fallback')
 
     // --- Subscription model validation + unique indexes ---
     let threw = false
@@ -366,8 +366,8 @@ const runPhaseB = async () => {
     } catch (error) {
       dupCode = error?.code
     }
-    assert(dupCode === 11000, 'duplicate stripeSubscriptionId → unique index 11000')
-    log('  ok — Subscription model validation + unique indexes')
+    assert(dupCode === 11000, 'duplicate stripeSubscriptionId â†’ unique index 11000')
+    log('  ok â€” Subscription model validation + unique indexes')
   } finally {
     await deleteSubscriptions({ userId: user._id.toString() })
     await deleteSubscriptions({ stripeSubscriptionId: `${marker}-dupe` })
@@ -394,3 +394,4 @@ try {
 } finally {
   fs.writeFileSync(new URL('./subscription-lifecycle-report.txt', import.meta.url), lines.join('\n') + '\n')
 }
+

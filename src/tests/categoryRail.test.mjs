@@ -1,19 +1,19 @@
-// Category rail test — homepage personalized category rail.
+﻿// Category rail test â€” homepage personalized category rail.
 //
-// Phase A (no DB): the PURE rankCategoriesForRail — affinity-first ordering
-//   (recent interests primary), deterministic tie-breaks (usageCount desc →
+// Phase A (no DB): the PURE rankCategoriesForRail â€” affinity-first ordering
+//   (recent interests primary), deterministic tie-breaks (usageCount desc â†’
 //   slug asc), fallback fill, cap, null-affinity fallback, zero-weight
-//   handling and duplicate guarantees — all without a database.
+//   handling and duplicate guarantees â€” all without a database.
 // Phase B (skipped when PostgreSQL is unreachable): real Category/Video/
-//   WatchHistory documents → getCategoryRail end-to-end:
-//   guest → deterministic fallback (BYPASS, not personalized); user with a
-//   recent engaged watch on a LOW-usage/high-slug category → that category
-//   jumps to FIRST (affinity overrides fallback); user without history →
-//   fallback; >18 actives → capped at 18; inactive categories excluded;
+//   WatchHistory documents â†’ getCategoryRail end-to-end:
+//   guest â†’ deterministic fallback (BYPASS, not personalized); user with a
+//   recent engaged watch on a LOW-usage/high-slug category â†’ that category
+//   jumps to FIRST (affinity overrides fallback); user without history â†’
+//   fallback; >18 actives â†’ capped at 18; inactive categories excluded;
 //   legacy 24-hex IDs normalize to strings in affinity keys.
 //
 // STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET dummies injected before app
-// imports (suite convention). No Redis is required — every cache helper is
+// imports (suite convention). No Redis is required â€” every cache helper is
 // failure-tolerant and degrades to MISS (fail-open), which this suite also
 // exercises implicitly.
 //
@@ -21,8 +21,8 @@
 
 import fs from 'node:fs'
 
-process.env.STRIPE_SECRET_KEY = 'sk_test_realx_local_dummy'
-process.env.STRIPE_WEBHOOK_SECRET = 'whsec_realx_local_test_secret'
+process.env.STRIPE_SECRET_KEY = 'sk_test_VECTOR_local_dummy'
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_VECTOR_local_test_secret'
 
 const lines = []
 const log = (...args) => {
@@ -32,7 +32,7 @@ const log = (...args) => {
 }
 const assert = (condition, message) => {
   if (!condition) throw new Error('ASSERTION FAILED: ' + message)
-  log('  ok —', message)
+  log('  ok â€”', message)
 }
 
 const { closePool } = await import('../config/pg.js')
@@ -68,7 +68,7 @@ const runPhaseA = async () => {
   assert(ranked[1].id === hex(2), 'fallback category fills the next slot')
   assert(ranked.length === 2, 'no categories lost or duplicated')
 
-  // 2. Deterministic tie-breaks: equal weight → usageCount desc.
+  // 2. Deterministic tie-breaks: equal weight â†’ usageCount desc.
   const tie = new Map([
     [hex(1), { weight: 0.5, engagement: 0.5 }],
     [hex(2), { weight: 0.5, engagement: 0.5 }],
@@ -78,17 +78,17 @@ const runPhaseA = async () => {
     tie,
     18
   )
-  assert(tied[0].id === hex(2) && tied[1].id === hex(1), 'equal affinity → usageCount DESC tie-break')
+  assert(tied[0].id === hex(2) && tied[1].id === hex(1), 'equal affinity â†’ usageCount DESC tie-break')
 
-  // 3. Equal weight AND usageCount → slug ASC.
+  // 3. Equal weight AND usageCount â†’ slug ASC.
   const tied2 = rankCategoriesForRail(
     [cat(hex(2), 'b-slug', 10), cat(hex(1), 'a-slug', 10)],
     tie,
     18
   )
-  assert(tied2[0].id === hex(1) && tied2[1].id === hex(2), 'equal affinity+usage → slug ASC tie-break')
+  assert(tied2[0].id === hex(1) && tied2[1].id === hex(2), 'equal affinity+usage â†’ slug ASC tie-break')
 
-  // 4. Fallback ordering (null affinity): usageCount desc → slug asc.
+  // 4. Fallback ordering (null affinity): usageCount desc â†’ slug asc.
   const fallback = rankCategoriesForRail(
     [cat(hex(3), 'zeta', 5), cat(hex(1), 'alpha', 100), cat(hex(2), 'mid', 50)],
     null,
@@ -96,13 +96,13 @@ const runPhaseA = async () => {
   )
   assert(
     fallback.map((c) => c.id).join(',') === [hex(1), hex(2), hex(3)].join(','),
-    'null affinity → deterministic fallback (usageCount desc, slug asc)'
+    'null affinity â†’ deterministic fallback (usageCount desc, slug asc)'
   )
 
   // 5. Cap: limit respected, strongest affinity + top fallback survive.
   const many = Array.from({ length: 25 }, (_, i) => cat(hex(i + 10), `cat-${String(i).padStart(2, '0')}`, i))
   const capped = rankCategoriesForRail(many, new Map([[hex(34), { weight: 0.9, engagement: 1 }]]), 18)
-  assert(capped.length === MAX_CATEGORY_RAIL_LIMIT, 'cap → at most 18 categories')
+  assert(capped.length === MAX_CATEGORY_RAIL_LIMIT, 'cap â†’ at most 18 categories')
   assert(capped[0].id === hex(34), 'affinity category first within the cap')
   assert(new Set(capped.map((c) => c.id)).size === capped.length, 'no duplicate categories in the cap')
 
@@ -114,7 +114,7 @@ const runPhaseA = async () => {
   )
   assert(zeroWeight[0].id === hex(2), 'zero-weight affinity does not outrank fallback')
 
-  // 7. Limit 1 → only the strongest affinity.
+  // 7. Limit 1 â†’ only the strongest affinity.
   const one = rankCategoriesForRail(
     [cat(hex(2), 'a', 500), cat(hex(1), 'b', 1)],
     new Map([
@@ -123,7 +123,7 @@ const runPhaseA = async () => {
     ]),
     1
   )
-  assert(one.length === 1 && one[0].id === hex(1), 'limit=1 → only the strongest affinity category')
+  assert(one.length === 1 && one[0].id === hex(1), 'limit=1 â†’ only the strongest affinity category')
 
   log('Phase A passed')
 }
@@ -149,7 +149,7 @@ const runPhaseB = async () => {
 
   // 26 active categories (so the 18-cap bites) + 1 inactive.
   // The "watched" category deliberately has the LOWEST usageCount and the
-  // HIGHEST slug so the fallback order would place it dead last — if affinity
+  // HIGHEST slug so the fallback order would place it dead last â€” if affinity
   // works, it must jump to FIRST.
   const watchedCat = await fixtures.category({
     name: `Rail Watched ${runId}`,
@@ -163,7 +163,7 @@ const runPhaseB = async () => {
     usageCount: 9999,
     isActive: false,
   })
-  // Admin-pinned sticky category (usageCount 0, worst slug) — must STILL rank
+  // Admin-pinned sticky category (usageCount 0, worst slug) â€” must STILL rank
   // first in the guest rail once the velocity fallback honors isSticky.
   const stickyCat = await fixtures.category({
     name: `Rail Sticky ${runId}`,
@@ -192,7 +192,7 @@ const runPhaseB = async () => {
     status: 'published',
   })
 
-  // Recent, fully-engaged watch → strong recent interest in watchedCat.
+  // Recent, fully-engaged watch â†’ strong recent interest in watchedCat.
   await fixtures.watchHistory(user._id, video._id, {
     progress: 120,
     duration: 180,
@@ -203,28 +203,28 @@ const runPhaseB = async () => {
   const allIds = [user._id, coldUser._id, watchedCat._id, inactiveCat._id, video._id, ...fillerDocs.map((d) => d._id)]
 
   try {
-    // --- Guest: hybrid velocity fallback — deterministic, never personalized.
+    // --- Guest: hybrid velocity fallback â€” deterministic, never personalized.
     // The velocity worker may be LIVE in this environment (it shares Redis),
     // so the guest cache is explicitly invalidated first to make the
-    // fallback path deterministic. No Redis → the helpers fail open to a miss.
+    // fallback path deterministic. No Redis â†’ the helpers fail open to a miss.
     await invalidateGuestCategoryRail()
     const guest = await getCategoryRail({ userId: null, limit: 18 })
     assert(
       guest.metadata.cacheState === 'MISS' && guest.metadata.personalized === false,
-      'guest (cache invalidated) → DB fallback MISS + not personalized'
+      'guest (cache invalidated) â†’ DB fallback MISS + not personalized'
     )
     assert(
       guest.categories[0].slug === stickyCat.slug,
       'sticky category (priorityIndex 50) ranks FIRST in the guest rail'
     )
-    assert(guest.categories.length === MAX_CATEGORY_RAIL_LIMIT, 'guest → capped at 18 (26 actives available)')
+    assert(guest.categories.length === MAX_CATEGORY_RAIL_LIMIT, 'guest â†’ capped at 18 (26 actives available)')
     assert(
       !guest.categories.some((c) => c.slug === inactiveCat.slug),
       'inactive category excluded from the guest rail'
     )
     const guestSlugs = guest.categories.map((c) => c.slug)
     // The rail is served from the SHARED taxonomy (real site categories can
-    // also be present and legitimately occupy slots) — assert the seeded
+    // also be present and legitimately occupy slots) â€” assert the seeded
     // fillers that made the top-18 appear in the exact deterministic relative
     // order (usageCount desc, slug asc).
     const expectedFillerOrder = fillerDocs
@@ -274,25 +274,25 @@ const runPhaseB = async () => {
     const hit = await getCategoryRail({ userId: null, limit: 18 })
     assert(
       hit.metadata.cacheState === 'HIT' && hit.metadata.guestVelocity === true,
-      'worker-published guest rail → O(1) cache HIT'
+      'worker-published guest rail â†’ O(1) cache HIT'
     )
     assert(
       hit.categories[0].slug === stickyCat.slug && hit.categories[1].slug === fillerDocs[0].slug,
       'HIT preserves the worker ordering exactly (sticky first)'
     )
-    // Invalidation drops the published rail — the next guest request falls
+    // Invalidation drops the published rail â€” the next guest request falls
     // back to the DB (this is the admin-toggle invalidation contract).
     const invalidated = await invalidateGuestCategoryRail()
     assert(invalidated === true, 'guest rail invalidation removed the published key')
     const afterInvalidation = await getCategoryRail({ userId: null, limit: 18 })
     assert(
       afterInvalidation.metadata.cacheState === 'MISS' && afterInvalidation.metadata.personalized === false,
-      'after invalidation → fresh DB fallback MISS'
+      'after invalidation â†’ fresh DB fallback MISS'
     )
 
     // --- Authenticated with affinity: recent interest ranks FIRST ---
     const rail = await getCategoryRail({ userId: user._id.toString(), limit: 18 })
-    assert(rail.metadata.personalized === true, 'user with affinity → personalized=true')
+    assert(rail.metadata.personalized === true, 'user with affinity â†’ personalized=true')
     assert(
       rail.categories[0].slug === watchedCat.slug,
       'recently-watched category (lowest usage/highest slug) ranks FIRST via affinity'
@@ -310,9 +310,9 @@ const runPhaseB = async () => {
       'watched category appears exactly once'
     )
 
-    // --- Authenticated with NO affinity → safe cold-start fallback ---
+    // --- Authenticated with NO affinity â†’ safe cold-start fallback ---
     const cold = await getCategoryRail({ userId: coldUser._id.toString(), limit: 18 })
-    assert(cold.metadata.personalized === false, 'user without history → not personalized (cold start)')
+    assert(cold.metadata.personalized === false, 'user without history â†’ not personalized (cold start)')
     assert(cold.categories.length === MAX_CATEGORY_RAIL_LIMIT, 'cold-start rail still filled to 18')
     assert(
       !cold.categories.some((c) => c.slug === watchedCat.slug) ||
@@ -320,13 +320,13 @@ const runPhaseB = async () => {
       'cold-start ordering is pure fallback (watched category ranks last, not first)'
     )
     // Cross-user safety: user B's rail (no affinity) must not be influenced by
-    // user A's cached personalized rail — B still gets the fallback order.
+    // user A's cached personalized rail â€” B still gets the fallback order.
     assert(
       cold.categories.map((c) => c.slug)[0] !== watchedCat.slug,
       "user B never receives user A's affinity ordering (no cross-user cache leakage)"
     )
 
-    // --- Admin pinning → guest rail reflects it immediately (the reported
+    // --- Admin pinning â†’ guest rail reflects it immediately (the reported
     //     scenario): updateAdminCategory invalidates the guest rail cache and
     //     the sticky/priority-ordered fallback serves the pinned category
     //     FIRST on the very next guest request.
@@ -341,9 +341,9 @@ const runPhaseB = async () => {
       'admin-pinned category ranks FIRST in the guest rail immediately after pinning'
     )
 
-    // --- Limit clamping: >18 requested → 18 returned ---
+    // --- Limit clamping: >18 requested â†’ 18 returned ---
     const overLimit = await getCategoryRail({ userId: user._id.toString(), limit: 500 })
-    assert(overLimit.categories.length === MAX_CATEGORY_RAIL_LIMIT, 'client limit=500 → server clamps to 18')
+    assert(overLimit.categories.length === MAX_CATEGORY_RAIL_LIMIT, 'client limit=500 â†’ server clamps to 18')
 
     log('Phase B passed')
   } finally {
@@ -376,3 +376,4 @@ try {
     lines.join('\n') + '\n'
   )
 }
+

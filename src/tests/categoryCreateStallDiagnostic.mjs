@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+﻿import assert from 'node:assert/strict'
 import pg from 'pg'
 import { createPgFixtures } from './helpers/pgFixtures.mjs'
 import { createConnectivityHelpers, classifySuiteFailure } from './helpers/runnerFailureClassification.mjs'
@@ -111,8 +111,8 @@ try {
     const { default: app } = await import('../app.js')
     cacheModule = await import('../services/recommendation/recommendationCache.js')
     fixturesStarted = true
-    const regular = fixtures.adoptUser(await createTestUser({ email: `${fixtures.prefix}-${generateId()}@realx.test`, name: `${fixtures.prefix} diagnostic regular user`, role: 'user', emailVerified: true }))
-    const admin = fixtures.adoptUser(await createTestUser({ email: `${fixtures.prefix}-${generateId()}@realx.test`, name: `${fixtures.prefix} diagnostic admin user`, role: 'admin', emailVerified: true }))
+    const regular = fixtures.adoptUser(await createTestUser({ email: `${fixtures.prefix}-${generateId()}@VECTOR.test`, name: `${fixtures.prefix} diagnostic regular user`, role: 'user', emailVerified: true }))
+    const admin = fixtures.adoptUser(await createTestUser({ email: `${fixtures.prefix}-${generateId()}@VECTOR.test`, name: `${fixtures.prefix} diagnostic admin user`, role: 'admin', emailVerified: true }))
     await updateUserAccess(regular._id, { emailVerified: true })
     await updateUserAccess(admin._id, { emailVerified: true })
     await insertCredential(regular)
@@ -180,3 +180,4 @@ try {
     await closePool()
   }
 }
+

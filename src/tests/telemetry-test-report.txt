@@ -1,0 +1,59 @@
+
+--- Phase A: HTTP contract (no DB) ---
+  ok — missing videoId → 400
+  ok — malformed videoId → 400
+  ok — missing sessionToken → 400
+  ok — negative currentTime → 400
+  ok — invalid deviceType → 400
+  ok — negative elapsed → 400
+  ok — analytics: malformed id → 400
+  ok — valid heartbeat with DB down → 204 (fire-and-forget)
+  ok — 204 response carries no body
+Phase A passed
+
+--- Phase B: live ingestion + analytics (DB required) ---
+  ok — all three session documents settled with exact expected values
+  ok — telemetry doc keyed by video
+  ok — guest session → user is null
+  ok — maxResolutionReached keeps the highest (480-720-1080)
+  ok — deviceType defaults to desktop
+  ok — totalWatchTime = observed elapsed (10 x 4)
+  ok — coarse country stored from the proxy header
+  ok — mobile session watch time = 30
+  ok — tablet session watch time = 20
+  ok — repeated heartbeat in the same bucket did not double count
+  ok — analytics → 200 success envelope
+  ok — video metadata included
+  ok — uniqueSessions = 3
+  ok — averageWatchTime = (40+30+20)/3 = 30
+  ok — totalBufferingEvents = 0
+  ok — maxResolution = 1080p
+  ok — averageRetention = (100+100+66.7+33.3)/4 = 75
+  ok — retention interval = 10s
+  ok — series sized to the 200s video (20 buckets)
+  ok — timestamps are bucket x 10s
+  ok — 0s → 3 sessions (100%)
+  ok — 10s → 3 sessions (100%)
+  ok — 20s → 2 sessions (66.7%)
+  ok — 30s → 1 session (33.3%)
+  ok — first interval has no drop-off
+  ok — drop-off 100 → 66.7 = 33.3
+  ok — unreached intervals are 0
+  ok — device breakdown 1/1/1
+  ok — geography is an array
+  ok — country breakdown BD=2, US=1
+  ok — geography sorted by viewers desc
+  ok — QoE total buffering events = 0
+  ok — QoE buffering/session = 0
+  ok — QoE max resolution = 1080p
+  ok — watch time = 4 + 6 + min(500,30) + 3 = 43 (not 4 x 10)
+  ok — buffering events credited from payload
+  ok — same interval recorded exactly once
+  ok — a new session token starts a new session
+  ok — analytics: unknown video → 404
+Phase B passed
+
+Phase B completed on the first attempt
+[state] MongoDB disconnected
+
+All telemetry tests passed

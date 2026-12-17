@@ -1,4 +1,4 @@
-// Recommendation cache (Milestone 2 — Phase 1: infrastructure only).
+﻿// Recommendation cache (Milestone 2 â€” Phase 1: infrastructure only).
 //
 // A dedicated, failure-tolerant Redis cache for the recommendation system,
 // logically SEPARATE from BullMQ's Redis usage:
@@ -9,7 +9,7 @@
 //       worker commands must never be killed by retry limits
 //
 //   Recommendation cache (this module)
-//     - keys live under the versioned realx:rec:* namespace (never bull:*)
+//     - keys live under the versioned VECTOR:rec:* namespace (never bull:*)
 //     - sits on the API request path, so it must FAIL FAST and degrade to a
 //       cache miss instead of hanging an API request during a Redis outage
 //       (bounded retries + bounded connect timeout + per-op timeout below)
@@ -21,14 +21,14 @@
 //
 // Key scheme (all keys share the prefix AND a version segment, so bumping
 // RECOMMENDATION_CACHE_VERSION alone cleanly orphans every payload produced
-// by an older algorithm — stale entries simply expire via TTL):
-//   realx:rec:v{N}:feed:user:{userId}:home
-//   realx:rec:v{N}:feed:user:{userId}:watch-next:{videoId}
-//   realx:rec:v{N}:feed:user:{userId}:categories
-// The guest category rail has its own shared `realx:categories:*` key below.
+// by an older algorithm â€” stale entries simply expire via TTL):
+//   VECTOR:rec:v{N}:feed:user:{userId}:home
+//   VECTOR:rec:v{N}:feed:user:{userId}:watch-next:{videoId}
+//   VECTOR:rec:v{N}:feed:user:{userId}:categories
+// The guest category rail has its own shared `VECTOR:categories:*` key below.
 //
 // User feed keys are restricted to those three surfaces. Raw Redis commands
-// must not be scattered through controllers/services — all access goes through this
+// must not be scattered through controllers/services â€” all access goes through this
 // module, which centralizes key generation, serialization, TTL, error
 // handling and logging. Values are never logged (only keys + metadata).
 
@@ -36,7 +36,7 @@ import { createRedis, closeRedisClient } from '../../config/redis.js'
 import { RECOMMENDATION_CACHE_TTL_SECONDS } from '../../config/env.js'
 import { sanitizeSensitiveOutput } from '../../utils/sanitizeSensitiveOutput.js'
 
-export const RECOMMENDATION_KEY_PREFIX = 'realx:rec:'
+export const RECOMMENDATION_KEY_PREFIX = 'VECTOR:rec:'
 
 // Bump this (and it alone) whenever the recommendation algorithm changes in a
 // way that makes previously cached results invalid. Old keys are never read
@@ -44,7 +44,7 @@ export const RECOMMENDATION_KEY_PREFIX = 'realx:rec:'
 export const RECOMMENDATION_CACHE_VERSION = 1
 
 // The surfaces a user's recommendations are cached for (Phase 1 + the
-// homepage category rail). CATEGORIES is served by categoryRailService.js —
+// homepage category rail). CATEGORIES is served by categoryRailService.js â€”
 // same user-keyed scheme, so invalidateUserRecommendations() covers it too.
 export const FEED_SURFACES = Object.freeze({
 	HOME: 'home',
@@ -55,28 +55,28 @@ export const FEED_SURFACES = Object.freeze({
 // ---- Hybrid Velocity Category Rail (guest surface) --------------------------
 //
 // The categoryVelocityWorker recomputes the GUEST rail every 30 minutes and
-// stores it under this SHARED key (no user data inside — the user-keyed
+// stores it under this SHARED key (no user data inside â€” the user-keyed
 // namespace guard in assertRecommendationKey is deliberately bypassed here,
 // documented in the helpers below). The API's guest path reads this key as an
 // O(1) hit; a 24h TTL is the safety net if the worker stops publishing.
-export const GUEST_CATEGORY_RAIL_KEY = 'realx:categories:guest_rail'
+export const GUEST_CATEGORY_RAIL_KEY = 'VECTOR:categories:guest_rail'
 export const GUEST_CATEGORY_RAIL_TTL_SECONDS = 24 * 60 * 60
 
 // Hard per-operation ceiling so a wedged Redis connection can never hang an
 // API request even in pathological cases (bounded retries already cover the
 // common outage modes; this is the backstop). Deliberately a constant, not
-// an env knob — it is a safety bound, not a tuning parameter.
+// an env knob â€” it is a safety bound, not a tuning parameter.
 const CACHE_OP_TIMEOUT_MS = 2000
 
-// SCAN page size for invalidateUserRecommendations — bounds each round trip
+// SCAN page size for invalidateUserRecommendations â€” bounds each round trip
 // so invalidating one user can never block other Redis traffic for long.
 const SCAN_BATCH_SIZE = 100
 
 // Request-path cache options. Deliberately DIFFERENT from BullMQ's:
-// - maxRetriesPerRequest: 2 (not null) — queued commands fail after two
+// - maxRetriesPerRequest: 2 (not null) â€” queued commands fail after two
 //   unsuccessful reconnect attempts instead of pending forever, so a Redis
 //   outage surfaces as a fast cache miss, never a hung request.
-// - connectTimeout: 5000 — bounds the wait on hosts that blackhole instead
+// - connectTimeout: 5000 â€” bounds the wait on hosts that blackhole instead
 //   of refusing (ECONNREFUSED already fails immediately).
 const RECOMMENDATION_CACHE_REDIS_OPTIONS = {
 	maxRetriesPerRequest: 2,
@@ -84,7 +84,7 @@ const RECOMMENDATION_CACHE_REDIS_OPTIONS = {
 }
 
 // Lazily created singleton (same pattern as queues/videoQueue.js): importing
-// this module never opens a Redis connection — the first cache operation
+// this module never opens a Redis connection â€” the first cache operation
 // does. Lifecycle logging (connect/ready/reconnecting/error/close) is
 // attached by the shared createRedis() factory, so no extra listeners here.
 let clientInstance = null
@@ -99,7 +99,7 @@ const getClient = () => {
 /**
  * Diagnostic/ops/test access to the underlying client (health checks, tests).
  * Recommendation code must use the get/set/getJSON/setJSON/del/exists
- * helpers — raw commands do not get namespace guards or error handling.
+ * helpers â€” raw commands do not get namespace guards or error handling.
  */
 export const getRecommendationCacheClient = () => getClient()
 
@@ -169,13 +169,13 @@ const assertRecommendationKey = (key) => {
 	) {
 		const got = typeof key === 'string' ? `"${key.slice(0, 80)}"` : typeof key
 		throw new Error(
-			`[rec-cache] refusing to operate on key outside the "${RECOMMENDATION_KEY_PREFIX}" namespace (got: ${got}) — recommendation keys must never collide with BullMQ keys`
+			`[rec-cache] refusing to operate on key outside the "${RECOMMENDATION_KEY_PREFIX}" namespace (got: ${got}) â€” recommendation keys must never collide with BullMQ keys`
 		)
 	}
 }
 
-// Central TTL resolution: unset → configured default; invalid values never
-// crash the request — they warn and fall back to the default.
+// Central TTL resolution: unset â†’ configured default; invalid values never
+// crash the request â€” they warn and fall back to the default.
 const resolveTtl = (ttlSeconds) => {
 	if (ttlSeconds === undefined || ttlSeconds === null) {
 		return RECOMMENDATION_CACHE_TTL_SECONDS
@@ -183,7 +183,7 @@ const resolveTtl = (ttlSeconds) => {
 	const parsed = Number.parseInt(ttlSeconds, 10)
 	if (!Number.isFinite(parsed) || parsed < 1) {
 		console.warn(
-			`[REC-CACHE] invalid ttlSeconds=${ttlSeconds} — falling back to RECOMMENDATION_CACHE_TTL_SECONDS=${RECOMMENDATION_CACHE_TTL_SECONDS} timestamp=${new Date().toISOString()}`
+			`[REC-CACHE] invalid ttlSeconds=${ttlSeconds} â€” falling back to RECOMMENDATION_CACHE_TTL_SECONDS=${RECOMMENDATION_CACHE_TTL_SECONDS} timestamp=${new Date().toISOString()}`
 		)
 		return RECOMMENDATION_CACHE_TTL_SECONDS
 	}
@@ -192,14 +192,14 @@ const resolveTtl = (ttlSeconds) => {
 
 /**
  * Builds the deterministic cache key for a user's recommendation feed.
- * Throws on unknown surfaces and on a watch-next key without a videoId —
+ * Throws on unknown surfaces and on a watch-next key without a videoId â€”
  * callers reach these errors only on programming mistakes, and every cache
  * helper converts them into a safe miss.
  */
 export const buildUserFeedKey = (userId, surface, videoId = null) => {
 	if (!Object.values(FEED_SURFACES).includes(surface)) {
 		throw new Error(
-			`[rec-cache] unknown feed surface "${String(surface)}" — expected one of: ${Object.values(FEED_SURFACES).join(', ')}`
+			`[rec-cache] unknown feed surface "${String(surface)}" â€” expected one of: ${Object.values(FEED_SURFACES).join(', ')}`
 		)
 	}
 	let key = `${RECOMMENDATION_KEY_PREFIX}v${RECOMMENDATION_CACHE_VERSION}:feed:user:${sanitizeKeyPart(userId, 'userId')}:${surface}`
@@ -230,7 +230,7 @@ export const get = async (key) => {
 
 /**
  * Raw string SET with the configured (or overridden) TTL.
- * Resolves to true on success, false on any failure — never throws.
+ * Resolves to true on success, false on any failure â€” never throws.
  */
 export const set = async (key, value, { ttlSeconds } = {}) => {
 	const ttl = resolveTtl(ttlSeconds)
@@ -252,7 +252,7 @@ export const set = async (key, value, { ttlSeconds } = {}) => {
 	}
 }
 
-/** Raw DEL. Resolves to true when a key was actually removed — never throws. */
+/** Raw DEL. Resolves to true when a key was actually removed â€” never throws. */
 export const del = async (key) => {
 	try {
 		assertRecommendationKey(key)
@@ -268,7 +268,7 @@ export const del = async (key) => {
 	}
 }
 
-/** EXISTS check. Resolves to false on miss or on any failure — never throws. */
+/** EXISTS check. Resolves to false on miss or on any failure â€” never throws. */
 export const exists = async (key) => {
 	try {
 		assertRecommendationKey(key)
@@ -284,7 +284,7 @@ export const exists = async (key) => {
 /**
  * JSON GET. Invalid/corrupt payloads are treated as a cache miss (and the
  * broken entry is deleted best-effort so the next write starts clean).
- * Resolves to the parsed value or null — never throws.
+ * Resolves to the parsed value or null â€” never throws.
  */
 export const getJSON = async (key) => {
 	const raw = await get(key)
@@ -293,7 +293,7 @@ export const getJSON = async (key) => {
 		return JSON.parse(raw)
 	} catch {
 		console.warn(
-			`[REC-CACHE] corrupt JSON payload — treating as cache miss and deleting key=${key} timestamp=${new Date().toISOString()}`
+			`[REC-CACHE] corrupt JSON payload â€” treating as cache miss and deleting key=${key} timestamp=${new Date().toISOString()}`
 		)
 		await del(key)
 		return null
@@ -301,12 +301,12 @@ export const getJSON = async (key) => {
 }
 
 /**
- * Observability variant of getJSON (Milestone 2 — diagnostics ONLY): the SAME
+ * Observability variant of getJSON (Milestone 2 â€” diagnostics ONLY): the SAME
  * single Redis GET with the SAME miss/timeout/failure semantics, but it
  * distinguishes a genuine MISS from Redis being UNAVAILABLE so the serving
- * layer can log cache=HIT|MISS vs redis=unavailable. Purely additive —
+ * layer can log cache=HIT|MISS vs redis=unavailable. Purely additive â€”
  * getJSON/setJSON behavior is untouched and no extra Redis commands run.
- * Resolves to { value, status: 'HIT' | 'MISS' | 'UNAVAILABLE' } — never throws.
+ * Resolves to { value, status: 'HIT' | 'MISS' | 'UNAVAILABLE' } â€” never throws.
  */
 export const getJSONWithStatus = async (key) => {
 	try {
@@ -318,7 +318,7 @@ export const getJSONWithStatus = async (key) => {
 			return { value: JSON.parse(raw), status: 'HIT' }
 		} catch {
 			console.warn(
-				`[REC-CACHE] corrupt JSON payload — treating as cache miss and deleting key=${key} timestamp=${new Date().toISOString()}`
+				`[REC-CACHE] corrupt JSON payload â€” treating as cache miss and deleting key=${key} timestamp=${new Date().toISOString()}`
 			)
 			await del(key)
 			return { value: null, status: 'MISS' }
@@ -349,12 +349,12 @@ export const setJSON = async (key, value, opts = {}) => {
  *
  * Deliberately does NOT go through assertRecommendationKey: this is a SHARED
  * guest key (zero user data, zero cross-user leakage risk) that lives outside
- * the `realx:rec:*` user-key namespace by design — it still sits under
- * `realx:*`, so it can never collide with BullMQ's `bull:*` keyspace.
+ * the `VECTOR:rec:*` user-key namespace by design â€” it still sits under
+ * `VECTOR:*`, so it can never collide with BullMQ's `bull:*` keyspace.
  * Serialized with a version + generatedAt marker; 24h TTL as the safety net
  * (the worker overwrites it every 30 minutes). Never throws.
  *
- * @param {Array<object>} categoriesArray - rail-shaped categories (id, name, slug, …)
+ * @param {Array<object>} categoriesArray - rail-shaped categories (id, name, slug, â€¦)
  * @returns {boolean} true when stored
  */
 export const setGuestCategoryRail = async (categoriesArray) => {
@@ -388,7 +388,7 @@ export const setGuestCategoryRail = async (categoriesArray) => {
 /**
  * Reads the guest category rail. Resolves to the rail-shaped array or null
  * (miss / worker has not published yet / Redis unavailable / corrupt payload
- * — corrupt entries are deleted best-effort). Never throws.
+ * â€” corrupt entries are deleted best-effort). Never throws.
  */
 export const getGuestCategoryRail = async () => {
 	try {
@@ -400,7 +400,7 @@ export const getGuestCategoryRail = async () => {
 			return Array.isArray(parsed?.categories) ? parsed.categories : null
 		} catch {
 			console.warn(
-				`[REC-CACHE] corrupt guest category rail payload — treating as miss and deleting key=${GUEST_CATEGORY_RAIL_KEY} timestamp=${new Date().toISOString()}`
+				`[REC-CACHE] corrupt guest category rail payload â€” treating as miss and deleting key=${GUEST_CATEGORY_RAIL_KEY} timestamp=${new Date().toISOString()}`
 			)
 			await del(GUEST_CATEGORY_RAIL_KEY)
 			return null
@@ -414,7 +414,7 @@ export const getGuestCategoryRail = async () => {
 /**
  * Invalidates the shared guest category rail (Hybrid Velocity). Called by the
  * admin category service whenever a category is created/updated/deleted so a
- * stale pinned/velocity ordering never outlives the mutation — the next guest
+ * stale pinned/velocity ordering never outlives the mutation â€” the next guest
  * request falls through to the sticky/priority/usage-ordered DB fallback and
  * the worker republishes within its 30-minute cadence. Fail-open: never
  * throws, resolves to true when a key was actually removed.
@@ -445,7 +445,7 @@ export const invalidateGuestCategoryRail = async () => {
  *
  * Non-blocking by design (SCAN, batched DEL) and failure-tolerant: resolves
  * to { invalidated } with the number of keys removed (0 when Redis is
- * unavailable). Phase 1 wires this nowhere — invalidation hooks into
+ * unavailable). Phase 1 wires this nowhere â€” invalidation hooks into
  * WatchHistory/Interaction/Save arrive in a later phase.
  */
 export const invalidateUserRecommendations = async (userId) => {
@@ -501,3 +501,4 @@ export default {
 	getRecommendationCacheClient,
 	closeRecommendationCache,
 }
+

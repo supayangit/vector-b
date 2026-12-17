@@ -1,0 +1,33 @@
+
+--- Phase A: verify-session contract (no DB) ---
+  ok — verify-session without auth → rejected
+  ok — verify-session without auth or session_id → rejected
+Phase A passed
+
+--- Phase B: verify-session security + reconciliation (DB required) ---
+  ok — verify-session without session → 401
+  ok — missing session_id → 400
+  ok — malformed session_id → 400
+  ok — fake session id → 404
+  ok — another user's paid session → 403
+  ok — foreign verification created no Subscription for user B
+  ok — open session → 200 complete:false (pending shape)
+  ok — open session does not unlock Premium
+  ok — open session did not reconcile a Subscription
+  ok — complete+unpaid session → reported truthfully
+  ok — unpaid session does not unlock Premium
+  ok — unpaid session did not reconcile a Subscription
+  ok — owned paid session → verified
+  ok — reconciliation unlocks Premium via the entitlement service
+  ok — entitlement status hydrated from the Stripe subscription
+  ok — currentPeriodEnd hydrated from the Stripe subscription
+  ok — Subscription reconciled with the Stripe snapshot
+  ok — User.billing projection synced
+  ok — repeated verification → still Premium
+  ok — repeated verification did not duplicate the Subscription row
+  ok — webhook for the same checkout → 200 acked
+  ok — webhook + verification converge to a single Subscription row
+  ok — webhook + verification produce the same Premium state
+Phase B passed
+
+All verify-session tests passed

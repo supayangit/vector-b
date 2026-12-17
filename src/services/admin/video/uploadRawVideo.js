@@ -64,8 +64,8 @@ export const uploadRawVideo = async ({ file, body = {}, uploaderId }) => {
 		try {
 			savedVideo = await withVideoMetadataTransaction(async (executor) => {
 				const video = await createVideo(videoData, executor)
-				await adjustCategoryUsage(categoryIds, 1, session)
-				await adjustTagUsage(tagIds, 1, session)
+				await adjustCategoryUsage(categoryIds, 1, executor)
+				await adjustTagUsage(tagIds, 1, executor)
 				return video
 			})
 			break

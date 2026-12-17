@@ -1,7 +1,7 @@
-// HLS Transcoding Pipeline (Milestone 2)
+﻿// HLS Transcoding Pipeline (Milestone 2)
 // - Probes the raw upload to find its native resolution/duration
 // - Picks every rung of RESOLUTION_LADDER that is <= the source resolution
-//   (RealX raw uploads top out at 720p, so we only ever scale down —
+//   (VECTOR raw uploads top out at 720p, so we only ever scale down â€”
 //   never upscale to a rendition bigger than the source)
 // - Transcodes each rung to its own HLS variant playlist + .ts segments
 // - Builds a master.m3u8 aggregating the variants
@@ -33,13 +33,13 @@ const __dirname = path.dirname(__filename)
 ffmpeg.setFfmpegPath(ffmpegPath)
 ffmpeg.setFfprobePath(ffprobeStatic.path)
 
-// src/services/video -> src -> realx-server -> uploads/hls
+// src/services/video -> src -> VECTOR-server -> uploads/hls
 export const HLS_ROOT_DIR = path.join(__dirname, '..', '..', '..', 'uploads', 'hls')
 
 fs.mkdirSync(HLS_ROOT_DIR, { recursive: true })
 
-// RealX's largest accepted source resolution is 720p, so the ladder starts
-// there and steps down. Bitrates are conservative defaults for x264 —
+// VECTOR's largest accepted source resolution is 720p, so the ladder starts
+// there and steps down. Bitrates are conservative defaults for x264 â€”
 // tune per bandwidth/quality requirements later.
 export const RESOLUTION_LADDER = [
 	{ name: '720p', height: 720, bitrateKbps: 2800 },
@@ -264,7 +264,7 @@ const writeMasterPlaylist = (outputDir, variants) => {
 
 /**
  * Full Milestone 2 pipeline for one video. Fire-and-forget from the
- * controller/service that handled the initial upload — this function
+ * controller/service that handled the initial upload â€” this function
  * owns its own error handling and always leaves the Video doc in either
  * "ready" or "failed" status when it's done.
  *
@@ -300,7 +300,7 @@ export const processHLS = async (videoId, rawFilePath, options = {}) => {
 		const probeStart = Date.now()
 		const probeInfo = await probeVideo(rawFilePath)
 		const { duration, width, height, videoCodec, audioCodec, frameRate } = probeInfo
-		// Two-way production classification (aspectRatio >= 1.5 → landscape).
+		// Two-way production classification (aspectRatio >= 1.5 â†’ landscape).
 		// Persisted so the admin UI and the composite-regeneration endpoint can
 		// branch without re-probing the raw file.
 		const orientation = classifyOrientation(width, height)
@@ -315,7 +315,7 @@ export const processHLS = async (videoId, rawFilePath, options = {}) => {
 
 		// Portrait (narrow) sources additionally get a 3-frame 16:9 composite
 		// poster built from DEDICATED full-aspect source frames (never the
-		// pre-cropped poster JPGs). Landscape videos skip this entirely — the
+		// pre-cropped poster JPGs). Landscape videos skip this entirely â€” the
 		// existing poster workflow is untouched. Composite failure degrades
 		// gracefully: the video still completes with a normal generated
 		// default poster (thumbnailKind stays 'generated') and an admin can
@@ -347,7 +347,7 @@ export const processHLS = async (videoId, rawFilePath, options = {}) => {
 
 		writeMasterPlaylist(outputDir, completedVariants)
 
-		// The resolution ladder is done — what remains is the poster/sprite/VTT
+		// The resolution ladder is done â€” what remains is the poster/sprite/VTT
 		// work that was forked alongside it (joined by the Promise.all below).
 		// Surface the dedicated UI stage exactly when this phase is what's left.
 		await updateVideoFields(videoId, { processingStage: 'generating_thumbnails' }).catch((dbErr) =>
@@ -437,3 +437,4 @@ export const processHLS = async (videoId, rawFilePath, options = {}) => {
 }
 
 export default { processHLS, probeVideo, selectResolutions, RESOLUTION_LADDER }
+

@@ -1,4 +1,4 @@
-// Verify-session endpoint integration test (post-checkout flow).
+﻿// Verify-session endpoint integration test (post-checkout flow).
 //
 // Phase A (no DB required): the auth-gated endpoint fails closed without a
 //   session wired (status >= 400), for both a missing and a present
@@ -8,10 +8,10 @@
 //   shape: legacy 24-hex ids, raw token cookie) and Stripe's Checkout/Subscription
 //   retrieves stubbed on the cached service client, the full security +
 //   reconciliation matrix is exercised end-to-end:
-//   unauthenticated → 401, missing/malformed id → 400, unknown id → 404,
-//   foreign session → 403 (and no state change), open session → pending
-//   shape, complete-but-unpaid → no Premium, owned paid session →
-//   syncSubscriptionFromStripe reconciliation → Premium, repeated calls →
+//   unauthenticated â†’ 401, missing/malformed id â†’ 400, unknown id â†’ 404,
+//   foreign session â†’ 403 (and no state change), open session â†’ pending
+//   shape, complete-but-unpaid â†’ no Premium, owned paid session â†’
+//   syncSubscriptionFromStripe reconciliation â†’ Premium, repeated calls â†’
 //   idempotent, and a signed checkout.session.completed webhook for the SAME
 //   session converges to the identical single Subscription row.
 //
@@ -24,8 +24,8 @@
 import fs from 'node:fs'
 
 // --- env injection MUST happen before app.js / config imports ---------------
-process.env.STRIPE_SECRET_KEY = 'sk_test_realx_local_dummy'
-process.env.STRIPE_WEBHOOK_SECRET = 'whsec_realx_local_test_secret'
+process.env.STRIPE_SECRET_KEY = 'sk_test_VECTOR_local_dummy'
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_VECTOR_local_test_secret'
 
 const lines = []
 const log = (...args) => {
@@ -35,7 +35,7 @@ const log = (...args) => {
 }
 const assert = (condition, message) => {
   if (!condition) throw new Error('ASSERTION FAILED: ' + message)
-  log('  ok —', message)
+  log('  ok â€”', message)
 }
 
 const { default: request } = await import('supertest')
@@ -75,7 +75,7 @@ stripe.subscriptions.retrieve = async (subscriptionId) => {
 }
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET
-const stripeSigner = new Stripe('sk_test_realx_local_dummy')
+const stripeSigner = new Stripe('sk_test_VECTOR_local_dummy')
 
 const signAndSend = async (event) => {
   const payload = JSON.stringify(event)
@@ -92,7 +92,7 @@ const signAndSend = async (event) => {
 
 // Auth seeding: users are created email-verified with a credential account
 // row (password hashed by better-auth's own crypto), so the REAL sign-in
-// endpoint mints a valid signed session cookie — no cookie-format reverse
+// endpoint mints a valid signed session cookie â€” no cookie-format reverse
 // engineering and no email round trip required.
 const { hashPassword } = await import('better-auth/crypto')
 const TEST_PASSWORD = 'verify-session-test-password'
@@ -121,11 +121,11 @@ const seedSessionCookie = async (user) => {
 const runPhaseA = async () => {
   log('\n--- Phase A: verify-session contract (no DB) ---')
   let res = await request(app).get('/api/billing/verify-session?session_id=cs_test_x')
-  assert(res.status >= 400 && res.body.success === false, 'verify-session without auth → rejected')
+  assert(res.status >= 400 && res.body.success === false, 'verify-session without auth â†’ rejected')
   res = await request(app).get('/api/billing/verify-session')
   assert(
     res.status >= 400 && res.body.success === false,
-    'verify-session without auth or session_id → rejected'
+    'verify-session without auth or session_id â†’ rejected'
   )
   log('Phase A passed')
 }
@@ -147,12 +147,12 @@ const runPhaseB = async () => {
   const runId = Date.now().toString(36)
   const marker = `pgtest-verify-${runId}`
   const userA = await createTestUser({
-    email: `${marker}-a@realx.test`,
+    email: `${marker}-a@VECTOR.test`,
     name: `${marker} Verify User A`,
     emailVerified: true,
   })
   const userB = await createTestUser({
-    email: `${marker}-b@realx.test`,
+    email: `${marker}-b@VECTOR.test`,
     name: `${marker} Verify User B`,
     emailVerified: true,
   })
@@ -233,27 +233,27 @@ const runPhaseB = async () => {
   try {
     // --- auth gate (with DB wired, requireAuth resolves no session) ---
     let res = await request(app).get(`/api/billing/verify-session?session_id=${ownSessionId}`)
-    assert(res.status === 401 && res.body.success === false, 'verify-session without session → 401')
+    assert(res.status === 401 && res.body.success === false, 'verify-session without session â†’ 401')
 
     // --- input validation ---
     res = await request(app).get('/api/billing/verify-session').set('Cookie', cookieA)
-    assert(res.status === 400 && res.body.success === false, 'missing session_id → 400')
+    assert(res.status === 400 && res.body.success === false, 'missing session_id â†’ 400')
     res = await request(app)
       .get('/api/billing/verify-session?session_id=not-a-stripe-id')
       .set('Cookie', cookieA)
-    assert(res.status === 400 && res.body.success === false, 'malformed session_id → 400')
+    assert(res.status === 400 && res.body.success === false, 'malformed session_id â†’ 400')
 
     // --- unknown / fabricated session id ---
     res = await request(app)
       .get('/api/billing/verify-session?session_id=cs_test_does_not_exist_000')
       .set('Cookie', cookieA)
-    assert(res.status === 404 && res.body.success === false, 'fake session id → 404')
+    assert(res.status === 404 && res.body.success === false, 'fake session id â†’ 404')
 
     // --- foreign ownership: paid session of another user must be rejected ---
     res = await request(app)
       .get(`/api/billing/verify-session?session_id=${foreignSessionId}`)
       .set('Cookie', cookieA)
-    assert(res.status === 403 && res.body.success === false, "another user's paid session → 403")
+    assert(res.status === 403 && res.body.success === false, "another user's paid session â†’ 403")
     const bCount = await countSubscriptions({ userId: userBId })
     assert(bCount === 0, 'foreign verification created no Subscription for user B')
 
@@ -263,7 +263,7 @@ const runPhaseB = async () => {
       .set('Cookie', cookieA)
     assert(
       res.status === 200 && res.body.success === true && res.body.data.complete === false,
-      'open session → 200 complete:false (pending shape)'
+      'open session â†’ 200 complete:false (pending shape)'
     )
     assert(
       res.body.data.entitlement && res.body.data.entitlement.premium === false,
@@ -280,19 +280,19 @@ const runPhaseB = async () => {
       res.status === 200 &&
         res.body.data.complete === true &&
         res.body.data.paymentStatus === 'unpaid',
-      'complete+unpaid session → reported truthfully'
+      'complete+unpaid session â†’ reported truthfully'
     )
     assert(res.body.data.entitlement.premium === false, 'unpaid session does not unlock Premium')
     subCount = await countSubscriptions({ stripeSubscriptionId: subscriptionId })
     assert(subCount === 0, 'unpaid session did not reconcile a Subscription')
 
-    // --- successful owned session → reconciliation → Premium ---
+    // --- successful owned session â†’ reconciliation â†’ Premium ---
     res = await request(app)
       .get(`/api/billing/verify-session?session_id=${ownSessionId}`)
       .set('Cookie', cookieA)
     assert(
       res.status === 200 && res.body.data.complete === true && res.body.data.paymentStatus === 'paid',
-      'owned paid session → verified'
+      'owned paid session â†’ verified'
     )
     assert(
       res.body.data.entitlement.premium === true && res.body.data.entitlement.tier === 'premium',
@@ -323,7 +323,7 @@ const runPhaseB = async () => {
       .set('Cookie', cookieA)
     assert(
       res.status === 200 && res.body.data.entitlement.premium === true,
-      'repeated verification → still Premium'
+      'repeated verification â†’ still Premium'
     )
     subCount = await countSubscriptions({ stripeSubscriptionId: subscriptionId })
     assert(subCount === 1, 'repeated verification did not duplicate the Subscription row')
@@ -345,7 +345,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200 && res.body.received === true, 'webhook for the same checkout → 200 acked')
+    assert(res.status === 200 && res.body.received === true, 'webhook for the same checkout â†’ 200 acked')
     subCount = await countSubscriptions({ stripeSubscriptionId: subscriptionId })
     assert(subCount === 1, 'webhook + verification converge to a single Subscription row')
     const convergedUser = await waitFor(
@@ -391,3 +391,4 @@ try {
     lines.join('\n') + '\n'
   )
 }
+

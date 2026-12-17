@@ -1,4 +1,4 @@
-// Poster / Keyframe Thumbnail Extraction Service
+﻿// Poster / Keyframe Thumbnail Extraction Service
 // - Grabs 4 standalone keyframes from the raw upload: default.jpg (the
 //   primary video card poster) plus frame_25 / frame_50 / frame_75
 //   snapshots at the video's quarter/half/three-quarter marks.
@@ -25,7 +25,7 @@ import { getLimiter } from '../../utils/ffmpegConcurrencyLimiter.js'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-// src/services/video -> src -> realx-server -> uploads/posters
+// src/services/video -> src -> VECTOR-server -> uploads/posters
 export const POSTER_ROOT_DIR = path.join(__dirname, '..', '..', '..', 'uploads', 'posters')
 
 fs.mkdirSync(POSTER_ROOT_DIR, { recursive: true })
@@ -47,7 +47,7 @@ const KEYFRAME_DEFS = [
  * re-encodes it through sharp into a 16:9 JPEG at `outputDir/name.jpg`.
  * 
  * Respects source dimensions to avoid unnecessary upscaling.
- * Output resolution is min(POSTER_WIDTH, sourceWidth) × 16:9 aspect.
+ * Output resolution is min(POSTER_WIDTH, sourceWidth) Ã— 16:9 aspect.
  * 
  * @param {string} rawFilePath - Path to source video
  * @param {number} timestampSeconds - Exact timestamp to capture  
@@ -184,3 +184,4 @@ export const extractKeyframes = async (videoId, rawFilePath, durationSeconds = 0
 }
 
 export default { extractKeyframes, POSTER_ROOT_DIR, POSTER_WIDTH, POSTER_HEIGHT }
+

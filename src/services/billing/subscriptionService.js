@@ -1,4 +1,4 @@
-// Subscription synchronization service (Phase 3 — Milestone 4 upgrade).
+﻿// Subscription synchronization service (Phase 3 â€” Milestone 4 upgrade).
 //
 // The ONLY module allowed to write billing state. Every Stripe webhook path
 // funnels a subscription snapshot through syncSubscriptionFromStripe, which:
@@ -17,9 +17,9 @@ import { findUserById, findUserByStripeCustomerId, findUserByStripeSubscriptionI
 /**
  * Subscription statuses that keep Premium access (existing product policy,
  * carried over from the original billing controller):
- *   active   → premium
- *   trialing → premium
- *   past_due → premium (deliberate grace: Stripe keeps retrying the card;
+ *   active   â†’ premium
+ *   trialing â†’ premium
+ *   past_due â†’ premium (deliberate grace: Stripe keeps retrying the card;
  *              access is not pulled mid-retry)
  * Everything else (canceled, unpaid, incomplete, incomplete_expired, paused)
  * drops to Free. In Stripe's cancel-at-period-end flow the status STAYS
@@ -38,7 +38,7 @@ const toEpochDate = (seconds) => {
 /**
  * Normalizes a Stripe subscription object (or the minimal { id, status } stub
  * used when the subscriptions.retrieve call is skipped) into the flat shape
- * the Subscription model expects. Never throws on unexpected shapes — missing
+ * the Subscription model expects. Never throws on unexpected shapes â€” missing
  * fields become null and the upsert still converges.
  */
 export const normalizeStripeSubscription = (subscription) => {
@@ -63,8 +63,8 @@ export const normalizeStripeSubscription = (subscription) => {
 }
 
 /**
- * Resolves the RealX user a subscription event belongs to. Preference order:
- *   1. subscription.metadata.userId (embedded at checkout — canonical),
+ * Resolves the VECTOR user a subscription event belongs to. Preference order:
+ *   1. subscription.metadata.userId (embedded at checkout â€” canonical),
  *   2. billing.stripeSubscriptionId (already linked),
  *   3. billing.stripeCustomerId (portal-created subscriptions / relink).
  */
@@ -90,7 +90,7 @@ export const findUserForSubscription = async (subscription) => {
  *   - User.billing projection update (session-facing cache).
  *
  * @param {object} params
- * @param {string} params.userId        RealX user id (24-character hex)
+ * @param {string} params.userId        VECTOR user id (24-character hex)
  * @param {string} params.customerId    Stripe customer id (cus_...)
  * @param {object} params.subscription  Stripe subscription object or { id, status } stub
  * @returns {{ subscription: object|null, user: object|null, tier: string }}
@@ -103,7 +103,7 @@ export const syncSubscriptionFromStripe = async ({ userId, customerId, subscript
 
   const tier = PREMIUM_STATUSES.has(normalized.status) ? 'premium' : 'free'
 
-  // 1. Canonical projection — upsert keyed on the immutable subscription id.
+  // 1. Canonical projection â€” upsert keyed on the immutable subscription id.
   // Both records are Postgres-backed now; keep the canonical projection and
   // the session-facing billing JSON atomic.
   const { subscription: subscriptionDoc, user } = await withTransaction(async (tx) => {
@@ -134,4 +134,5 @@ export const syncSubscriptionFromStripe = async ({ userId, customerId, subscript
 
   return { subscription: subscriptionDoc, user, tier }
 }
+
 

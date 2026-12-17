@@ -1,4 +1,4 @@
-# Phase 7A audit and verification record
+﻿# Phase 7A audit and verification record
 
 ## Audit boundary and stop point
 
@@ -43,7 +43,7 @@ Historical source: `git show HEAD:src/services/admin/dashboard.service.js`. Stat
 
 ## Indexes and admin-user dependencies
 
-Migrations 0001–0005 were inspected. `0002_app_schema.sql` declares `pg_trgm` and GIN trigram indexes on `videos.title`, `videos.description`, `categories.name`, and `tags.name`; those columns are queried by search. Relationship indexes on `video_categories.category_id` and `video_tags.tag_id` support the joins. No static missing-index prerequisite was found; no migration 0006 is justified. Installed extension/index state in Neon is **not verified**.
+Migrations 0001â€“0005 were inspected. `0002_app_schema.sql` declares `pg_trgm` and GIN trigram indexes on `videos.title`, `videos.description`, `categories.name`, and `tags.name`; those columns are queried by search. Relationship indexes on `video_categories.category_id` and `video_tags.tag_id` support the joins. No static missing-index prerequisite was found; no migration 0006 is justified. Installed extension/index state in Neon is **not verified**.
 
 `admin/user.service.js` imports `userRepository.js` and `config/pg.js`; its list/get/update/delete persistence operations use PostgreSQL. Avatar removal is external storage, not MongoDB. Its service dependency path has no Mongoose model import. The route's HTTP behavior and Mongoose-disconnected requirement remain unprobed.
 
@@ -65,7 +65,7 @@ The SQL repository already used parameterized queries and retained the original 
 
 ### Category velocity
 
-Historical source: `git show HEAD:src/workers/categoryVelocityWorker.js`. The original counted recent watch-history rows within the previous 72 hours, grouped by video, joined each watched video's category IDs, summed counts by category, then included active categories. The current repository joins `watch_history → videos → video_categories` and groups each history/category pair; this yields the same per-category row count because the original first grouped rows by video and then multiplied that video's count by each linked category. It uses the same lower time bound and, like the original, no upper bound.
+Historical source: `git show HEAD:src/workers/categoryVelocityWorker.js`. The original counted recent watch-history rows within the previous 72 hours, grouped by video, joined each watched video's category IDs, summed counts by category, then included active categories. The current repository joins `watch_history â†’ videos â†’ video_categories` and groups each history/category pair; this yields the same per-category row count because the original first grouped rows by video and then multiplied that video's count by each linked category. It uses the same lower time bound and, like the original, no upper bound.
 
 The worker preserves the 30-minute queue schedule, 72-hour window, sticky/priority ordering, positive-velocity ordering, Fisher-Yates zero-velocity shuffle, guest rail shape, Redis publishing, and shutdown flow. `is_active` is `NOT NULL DEFAULT true` in migration 0002, so SQL `is_active = true` matches the Mongo `{ isActive: { $ne: false } }` behavior for schema-backed records. The deterministic SQL category input order can change a particular Fisher-Yates permutation relative to Mongo's unspecified natural order, but the zero-velocity segment remains shuffled and its order was inherently nondeterministic. No worker or repository code correction was needed. Runtime result equivalence remains **UNVERIFIED**.
 
@@ -117,7 +117,7 @@ The existing helper uses marker-prefixed fixtures and tracks cleanup. The new su
 
 Phase 7A and 7B implementations are code-reviewed, scoped tests are present, and no-database repository unit checks passed. One Redis cache suite failed on its bounded SET timeout; this remains a cache-test limitation to revisit. PostgreSQL runtime equivalence remains unverified and is explicitly deferred to Phase 9. Phase 7 is implementation-complete; Phase 8 may begin without waiting for live PostgreSQL verification. Do not remove Mongoose/MongoDB infrastructure as part of Phase 7.
 
-## Phase 8 — worker and multi-process PostgreSQL lifecycle
+## Phase 8 â€” worker and multi-process PostgreSQL lifecycle
 
 > **Historical record:** the initial table and checks immediately below reflect an earlier static-only pass and are superseded by the `Phase 8 execution update (2026-12-16)` appended after the Phase 7 records. In particular, the API now uses PostgreSQL without Mongo startup, and the Phase 7B Redis cache test has since passed.
 
@@ -138,7 +138,7 @@ The worker entrypoints are syntax-checked; repository and database infrastructur
 
 Phase 9 can begin after this static review; its live database/Redis and real-data checks remain outstanding. Phase 9 and Phase 10 work were not started here.
 
-## Phase 9 — regression verification status (2026-11-23)
+## Phase 9 â€” regression verification status (2026-11-23)
 
 ### Environment and scope
 
@@ -166,7 +166,7 @@ The test runner was inspected but not run: it warms the database before every su
 - Better Auth is configured with the shared PG pool, custom user fields/ID generation, trusted origin/cookie settings, Google provider, and email verification/password-reset callbacks. Static configuration was reviewed and linked. Signup, sign-in/out, session cookies, authorization, ownership and custom field persistence were not exercised. No real mail or OAuth request was triggered.
 - API request/response regression and the Phase 7 oracle/HTTP suites remain UNVERIFIED because they require PostgreSQL (and some require Redis). Existing response-contract notes and tests remain in place; no API contract change was made in this pass.
 - Phase 8 worker startup, repository wiring, shutdown order, and queue config were reviewed in Phase 8. No worker process/job was launched in Phase 9 because that would require external services. Queue retry/runtime behavior and process-local pool ownership therefore remain CODE-REVIEWED, not runtime TESTED.
-- The prior recommendation-cache Redis SET timeout remains FAILED/UNVERIFIED as a runtime check; source review confirms versioned `realx:rec:*` namespacing, EX TTL, bounded operation timeout, fail-open behavior, and cleanup in `finally`. Redis unavailability versus a genuine cache defect cannot be resolved without a reachable service.
+- The prior recommendation-cache Redis SET timeout remains FAILED/UNVERIFIED as a runtime check; source review confirms versioned `VECTOR:rec:*` namespacing, EX TTL, bounded operation timeout, fail-open behavior, and cleanup in `finally`. Redis unavailability versus a genuine cache defect cannot be resolved without a reachable service.
 - No new implementation defect was confirmed in the non-live checks. No application fix was needed in this pass; only trailing blank lines in the modified search feed file were removed to satisfy whitespace checking.
 
 ### Deferred Phase 9 gate
@@ -196,9 +196,9 @@ Each stage runs sequentially. Do not start a later stage after an infrastructure
 |---|---|---|---|
 | 1. PostgreSQL infrastructure and schema | Neon connectivity: TESTED. Migration history and required tables/indexes/FK delete rules: TESTED by read-only catalog inspection. Columns, defaults, checks, unique constraints, indexes and FK rules: TESTED by read-only catalog comparison; schema DML probe remains UNVERIFIED. Pool reuse, temp transaction commit/rollback and idempotent shutdown: TESTED. Parameterized SQL: CODE-REVIEWED; repository CRUD/serialization and atomic update runtime: DEFERRED. | A shared Neon database is permitted for read-only inspection and fully isolated rollback/temp tests. `DATABASE_URL` and SSL/network access are required. One-shot preflight: `node scripts/check-postgres.js`. Do not use `pnpm db:status` here: the current migration runner creates `schema_migrations` if absent. Inspect history through a read-only catalog query. Safe tests: `node src/tests/postgresConnection.test.mjs`; Do not rerun `postgresSchema.test.mjs` until its singleton collision and cleanup-finally defects are corrected test-only and execution is bounded. Repository CRUD suites use fixture cleanup DELETEs and remain deferred until a transaction-bound-client/rollback design is proven and approved. | Preflight and suites pass; migration status matches checked-in migrations; constraint/transaction assertions pass and fixtures leave no rows behind. These tests require database access; schema suite includes rollback-scoped probes. Do not run migration apply as part of this plan. |
 | 2. Authentication and critical API | Signup/login/logout/session, identity and custom fields/roles, authorization, cookies, Google OAuth, email verify/reset: UNVERIFIED. Route payloads/status/error shape, ID serialization, billing/Stripe, `/health`, pagination/filtering: UNVERIFIED. | Stage 1 passes; dedicated disposable user accounts; valid Better Auth secret/origin; test Stripe credentials/webhook fixture only; mail sink or disabled delivery; OAuth test client/callback if exercised. Focused command (PowerShell): `$env:TEST_SUITE=verifySession; node src/tests/run-all.mjs`; repeat with `billingApi`, `premiumEntitlement`, `subscriptionLifecycle`, `healthContract`, and `phase7Http`. | Contract and auth assertions pass with isolated identities and no real email/provider charge. OAuth and email delivery need controlled test integrations; no such flow is triggered by this plan. Existing tests do not by themselves prove every auth flow. |
-| 3. Redis/BullMQ and workers | Recommendation-cache hit/miss, invalidation, TTL, reconnect/fail-open: FAILED (prior SET timeout; retest UNVERIFIED). Redis configuration/namespace separation: CODE-REVIEWED. Queue processing/retry and all worker startup, DB access, error handling, graceful shutdown: UNVERIFIED runtime. | Stages 1–2 pass; isolated Redis `REDIS_URL`; isolated queue namespace; worker environment and test jobs. Cache command: `node src/tests/recommendationCache.test.mjs`. Worker entrypoints are `node src/workers/transcodeWorker.js`, `node src/workers/videoCleanupWorker.js`, and `node src/workers/categoryVelocityWorker.js`; start each separately only with test services and controlled jobs. | Cache operations complete within configured timeout; expected TTL/invalidation/fail-open behavior. Each worker processes success and failure jobs, retries according to configured policy, and drains/shuts down cleanly. No queue/config architecture changes are in scope. |
-| 4. Media workflows | Upload initiation/completion, metadata, transcode, HLS output, playback, failed processing, deletion request and cleanup completion: UNVERIFIED. Static streaming and S3-unconfigured fallback: TESTED. | Stages 1–3 pass; isolated object-storage bucket/credentials/CDN if used; generated disposable media fixture; test user/video; worker processes. Existing relevant tests: `$env:TEST_SUITE=hlsPaywall; node src/tests/run-all.mjs`; `node src/tests/upload_stream_static.test.mjs`; `node src/tests/exists_in_storage.test.mjs`. No existing command found that covers a real end-to-end upload/transcode/playback/delete workflow. | Complete one controlled generated-media lifecycle and verify DB rows, queue state, HLS assets and playback. This is the only stage requiring real upload/processing against test storage. Do not use real user media or production bucket. Deletion/cleanup only against explicitly disposable test objects/data. |
-| 5. Analytics, recommendations, regression and frontend | Search feed, dashboard and analytics calculations, category velocity, recommendation output/cache integration: UNVERIFIED runtime; source implementation: CODE-REVIEWED. Critical route/frontend compatibility and auth cookies across frontend: UNVERIFIED. Post-migration full guarded run: UNVERIFIED. | Stages 1–4 pass; deterministic seeded test data, reachable Redis, frontend test environment/origin, and approved test account. Focused command (PowerShell): `$env:TEST_SUITE=phase7Aggregation; node src/tests/run-all.mjs`; repeat with `recommendationApi`, `recommendationObservability`, and `candidateService`; then one `node src/tests/run-all.mjs` full guarded run. | Compare calculations and API shapes against deterministic expected fixtures/oracle; all allowlisted tests pass; confirm all allowlisted suites pass against the migrated implementation. Run the complete suite once after services are confirmed available, not concurrently with focused suites. Frontend E2E requires its separate frontend runner/config; none was identified in this backend `package.json`. |
+| 3. Redis/BullMQ and workers | Recommendation-cache hit/miss, invalidation, TTL, reconnect/fail-open: FAILED (prior SET timeout; retest UNVERIFIED). Redis configuration/namespace separation: CODE-REVIEWED. Queue processing/retry and all worker startup, DB access, error handling, graceful shutdown: UNVERIFIED runtime. | Stages 1â€“2 pass; isolated Redis `REDIS_URL`; isolated queue namespace; worker environment and test jobs. Cache command: `node src/tests/recommendationCache.test.mjs`. Worker entrypoints are `node src/workers/transcodeWorker.js`, `node src/workers/videoCleanupWorker.js`, and `node src/workers/categoryVelocityWorker.js`; start each separately only with test services and controlled jobs. | Cache operations complete within configured timeout; expected TTL/invalidation/fail-open behavior. Each worker processes success and failure jobs, retries according to configured policy, and drains/shuts down cleanly. No queue/config architecture changes are in scope. |
+| 4. Media workflows | Upload initiation/completion, metadata, transcode, HLS output, playback, failed processing, deletion request and cleanup completion: UNVERIFIED. Static streaming and S3-unconfigured fallback: TESTED. | Stages 1â€“3 pass; isolated object-storage bucket/credentials/CDN if used; generated disposable media fixture; test user/video; worker processes. Existing relevant tests: `$env:TEST_SUITE=hlsPaywall; node src/tests/run-all.mjs`; `node src/tests/upload_stream_static.test.mjs`; `node src/tests/exists_in_storage.test.mjs`. No existing command found that covers a real end-to-end upload/transcode/playback/delete workflow. | Complete one controlled generated-media lifecycle and verify DB rows, queue state, HLS assets and playback. This is the only stage requiring real upload/processing against test storage. Do not use real user media or production bucket. Deletion/cleanup only against explicitly disposable test objects/data. |
+| 5. Analytics, recommendations, regression and frontend | Search feed, dashboard and analytics calculations, category velocity, recommendation output/cache integration: UNVERIFIED runtime; source implementation: CODE-REVIEWED. Critical route/frontend compatibility and auth cookies across frontend: UNVERIFIED. Post-migration full guarded run: UNVERIFIED. | Stages 1â€“4 pass; deterministic seeded test data, reachable Redis, frontend test environment/origin, and approved test account. Focused command (PowerShell): `$env:TEST_SUITE=phase7Aggregation; node src/tests/run-all.mjs`; repeat with `recommendationApi`, `recommendationObservability`, and `candidateService`; then one `node src/tests/run-all.mjs` full guarded run. | Compare calculations and API shapes against deterministic expected fixtures/oracle; all allowlisted tests pass; confirm all allowlisted suites pass against the migrated implementation. Run the complete suite once after services are confirmed available, not concurrently with focused suites. Frontend E2E requires its separate frontend runner/config; none was identified in this backend `package.json`. |
 
 #### Stage 1 execution record (2026-11-25)
 
@@ -215,7 +215,7 @@ The requested Phase 1 architecture audit and governing migration roadmap were no
 
 #### Shared runner, data, and safety prerequisites
 
-- `package.json` has no general test script (`pnpm test` intentionally exits with “no test specified”). The existing suite runner is `node src/tests/run-all.mjs`; use `TEST_SUITE=<filename substring>` to select one allowlisted suite. It always warms PostgreSQL before each selected suite and has bounded retry behavior, so only run it after a one-shot service preflight succeeds. Do not use it to check whether an unavailable service has recovered.
+- `package.json` has no general test script (`pnpm test` intentionally exits with â€œno test specifiedâ€). The existing suite runner is `node src/tests/run-all.mjs`; use `TEST_SUITE=<filename substring>` to select one allowlisted suite. It always warms PostgreSQL before each selected suite and has bounded retry behavior, so only run it after a one-shot service preflight succeeds. Do not use it to check whether an unavailable service has recovered.
 - Test environment needs `DATABASE_URL`, `REDIS_URL`, Better Auth secret/URL and frontend origin. Relevant optional integrations include Stripe test keys, OAuth test client, mail sink, and isolated S3-compatible storage. Obtain credentials through the test environment; never paste them into logs or this document.
 - Existing fixtures use marker-prefixed PostgreSQL records. After a completed or interrupted runner, inspect with `node scripts/sweep-test-data.js` (dry-run default). This is a report only; `--apply` is destructive and excluded. Never sweep non-test data.
 - No production database, production Redis, real user, real email/OAuth flow, or production media bucket is a valid Phase 9 target. Generated media and disposable test identities are required for media/auth stages.
@@ -226,7 +226,7 @@ The requested Phase 1 architecture audit and governing migration roadmap were no
 - Historical Phase 6 closure records a pre-migration 23/23 guarded full run; this does not verify the migrated PostgreSQL implementation. The migration-era full runner has not been run. `phase7RepositoryUnit.test.mjs` was documented as passing in the prior Phase 9 report; a preparation-time invocation produced no completion output and was stopped, so that invocation is not a pass.
 - Phase 11 requires all five stages to pass in an isolated environment, the post-migration full run green, Phase 7 live-equivalence checks complete, marker-fixture dry-run reviewed, migration history/schema checks consistent, and explicit approval of a deployment/cutover plan with backup/rollback and monitoring. This plan performs none of those runtime, cleanup, migration-apply, or deployment actions.
 
-## Phase 10 — MongoDB dependency inventory and controlled removal
+## Phase 10 â€” MongoDB dependency inventory and controlled removal
 
 ### Dependency inventory
 
@@ -290,7 +290,7 @@ Rerun status: search and dashboard repository code are statically reviewed; the 
 
 ### Audit
 
-Reviewed the Phase 6B1 call-site map, this Phase 7 aggregation map, the Phase 3–6 PostgreSQL repositories/services and current Phase 7 search/dashboard implementation. The complete migration roadmap and original Phase 1 MongoDB architecture audit were not present in the workspace after searching the repository and available attachments; this remains an audit limitation. The worktree already contained substantial Phase 10 PostgreSQL health/config/dependency changes and unrelated migration edits. Those were preserved. No branch, commit, stash, reset, or frontend edit was made.
+Reviewed the Phase 6B1 call-site map, this Phase 7 aggregation map, the Phase 3â€“6 PostgreSQL repositories/services and current Phase 7 search/dashboard implementation. The complete migration roadmap and original Phase 1 MongoDB architecture audit were not present in the workspace after searching the repository and available attachments; this remains an audit limitation. The worktree already contained substantial Phase 10 PostgreSQL health/config/dependency changes and unrelated migration edits. Those were preserved. No branch, commit, stash, reset, or frontend edit was made.
 
 ### Redis output redaction
 
@@ -300,13 +300,13 @@ The network-independent `runnerOutputSanitization.test.mjs` passed once. Focused
 
 ### Admin dashboard latency
 
-Trace: `/admin/dashboard` → admin router `verifyAdmin` → Better Auth session lookup and admin-role check → dashboard controller → `getDashboardMetrics` → PostgreSQL repositories. The endpoint does not call the activity service. The awaited database operations are three user counts, total video count, video status buckets, two date-window video counts, and aggregate video statistics. Authentication uses PostgreSQL; the route limiter is in-memory. No dashboard path depends on Mongoose, Redis, or an unimplemented replacement.
+Trace: `/admin/dashboard` â†’ admin router `verifyAdmin` â†’ Better Auth session lookup and admin-role check â†’ dashboard controller â†’ `getDashboardMetrics` â†’ PostgreSQL repositories. The endpoint does not call the activity service. The awaited database operations are three user counts, total video count, video status buckets, two date-window video counts, and aggregate video statistics. Authentication uses PostgreSQL; the route limiter is in-memory. No dashboard path depends on Mongoose, Redis, or an unimplemented replacement.
 
 The proven latency cause was serial PostgreSQL round trips for independent metrics under hosted database latency. The service now starts the eight repository reads together with `Promise.all`, retaining the existing response envelope and fields. The new `dashboardMetrics.test.mjs` regression passed once, checking that all reads start before any resolves and asserting the response contract. The guarded HTTP probe subsequently returned dashboard HTTP 200 within its 12-second per-request deadline.
 
 ### Aggregation oracle and HTTP probes
 
-The oracle now batches fixture insertion, preserves all 25 cases and existing assertions, and reports each case name, pass/fail, and elapsed time independently. Accent fixtures use explicit Unicode escapes. The guarded runner invoked `phase7Aggregation.test.mjs` once and all 25 cases passed; observed per-case execution times were approximately 0.6–0.93 seconds. No reference-versus-SQL differences were reported. The one-suite runner completed successfully.
+The oracle now batches fixture insertion, preserves all 25 cases and existing assertions, and reports each case name, pass/fail, and elapsed time independently. Accent fixtures use explicit Unicode escapes. The guarded runner invoked `phase7Aggregation.test.mjs` once and all 25 cases passed; observed per-case execution times were approximately 0.6â€“0.93 seconds. No reference-versus-SQL differences were reported. The one-suite runner completed successfully.
 
 The guarded `phase7Http.test.mjs` suite ran once and passed. Seven search variants and the admin dashboard/admin users probes returned HTTP 200 with the legacy response shape assertions passing. Mongoose remained disconnected (`readyState === 0`) and the legacy document-write guard reported zero hits. The per-request hard deadlines and trusted Origin were active.
 
@@ -553,17 +553,17 @@ This entry supersedes the immediately preceding worker-driver status. The correc
 
 | Worker verification | Result in the corrected combined run |
 | --- | --- |
-| Transcode success | **Passed** — HLS and metadata/status assertions passed. |
-| Transcode failure/retry | **Passed** — two attempts and terminal failure state passed. |
-| Transcode graceful shutdown | **Passed** — worker exit, Redis clients ended, and PostgreSQL pool closed. |
-| Video cleanup success | **Passed** — local/mock-cloud marker artifacts and PostgreSQL row removal passed. |
-| Video cleanup success-path graceful shutdown | **Passed** — the success worker was stopped immediately after successful deletion; exit, Redis client closure, and pool closure assertions passed. |
-| Video cleanup failure/retry | **Passed** — two attempts, persisted partial/purge-failed state, and marker row preservation passed. |
-| Video cleanup failure-path graceful shutdown | **Passed** — exit, Redis client closure, and pool closure assertions passed. |
-| Category velocity scheduled execution | **Passed** — scheduled job used PostgreSQL watch-history aggregation and published the marker category to isolated Redis. |
-| Category velocity error/retry | **Passed** — injected aggregation error retried twice and the worker error path passed. |
-| Category worker shutdown | **Passed** — both scheduled-success and injected-error workers exited with Redis clients ended and PostgreSQL pools closed. |
-| Fixture/resource cleanup | **Passed** — `fixtures.cleanup()` completed before `assertNoLeftovers()`, the assertion passed, and the driver exited 0 after its `finally` teardown. |
+| Transcode success | **Passed** â€” HLS and metadata/status assertions passed. |
+| Transcode failure/retry | **Passed** â€” two attempts and terminal failure state passed. |
+| Transcode graceful shutdown | **Passed** â€” worker exit, Redis clients ended, and PostgreSQL pool closed. |
+| Video cleanup success | **Passed** â€” local/mock-cloud marker artifacts and PostgreSQL row removal passed. |
+| Video cleanup success-path graceful shutdown | **Passed** â€” the success worker was stopped immediately after successful deletion; exit, Redis client closure, and pool closure assertions passed. |
+| Video cleanup failure/retry | **Passed** â€” two attempts, persisted partial/purge-failed state, and marker row preservation passed. |
+| Video cleanup failure-path graceful shutdown | **Passed** â€” exit, Redis client closure, and pool closure assertions passed. |
+| Category velocity scheduled execution | **Passed** â€” scheduled job used PostgreSQL watch-history aggregation and published the marker category to isolated Redis. |
+| Category velocity error/retry | **Passed** â€” injected aggregation error retried twice and the worker error path passed. |
+| Category worker shutdown | **Passed** â€” both scheduled-success and injected-error workers exited with Redis clients ended and PostgreSQL pools closed. |
+| Fixture/resource cleanup | **Passed** â€” `fixtures.cleanup()` completed before `assertNoLeftovers()`, the assertion passed, and the driver exited 0 after its `finally` teardown. |
 
 No worker business logic changed in this final verification. The only code change for this check was in `src/tests/phase9WorkerProcessing.test.mjs`: it now stops the cleanup worker after its successful job and starts a fresh cleanup worker for the failure/retry case, making both shutdown assertions independent. The prior updates to Redis-client shutdown handling remain recorded above.
 

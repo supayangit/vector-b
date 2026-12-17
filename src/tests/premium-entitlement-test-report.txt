@@ -1,0 +1,35 @@
+
+--- Phase A: admin bypass + role classifier (no DB) ---
+  ok — admin role → effective Premium (no DB needed)
+  ok — admin entitlement carries no Stripe subscription semantics (status null)
+  ok — admin role match is case-insensitive
+  ok — non-admin role does NOT bypass (invalid id → free)
+  ok — no role + invalid id → free (backward compatible)
+  ok — isAdminRole matches declared admin roles
+  ok — isAdminRole rejects non-admin/absent roles
+Phase A passed
+
+--- Phase B: effective Premium matrix (DB required) ---
+  ok — normal free user → premium=false
+  ok — normal free user (role-blind call) → premium=false
+  ok — normal active subscriber → premium=true
+  ok — currentPeriodEnd surfaced from the Subscription projection
+  ok — trialing subscriber → premium=true (existing policy)
+  ok — past_due subscriber → premium=true (grace policy)
+  ok — canceled subscriber → premium=false
+  ok — cancel-at-period-end subscriber → premium=true until currentPeriodEnd
+  ok — admin without subscription → premium=true (status null = no Stripe sub)
+  ok — admin with billing.tier=free → premium=true (role bypass wins)
+  ok — admin with no billing field at all → premium=true
+  ok — admin entitlement resolution created no Subscription record
+  ok — admin free-tier entitlement resolution created no Subscription record
+  ok — syncSubscriptionFromStripe → tier premium
+  ok — active subscription → billing.tier=premium + subscriptionStatus=active (session payload)
+  ok — billing.cancelAtPeriodEnd + currentPeriodEnd projected for the session
+  ok — requirePremium: admin without subscription → allowed
+  ok — requirePremium attaches the admin effective entitlement
+  ok — requirePremium: normal free user → 403
+  ok — requirePremium: normal active subscriber → allowed
+Phase B passed
+
+All premium entitlement tests passed

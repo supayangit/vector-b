@@ -1,18 +1,18 @@
-// Premium entitlement test — effectivePremium = admin bypass OR valid
+﻿// Premium entitlement test â€” effectivePremium = admin bypass OR valid
 // subscription entitlement.
 //
 // Phase A (no DB required): the admin bypass short-circuits BEFORE any
 //   database work, so it is assertable with a garbage userId; role
 //   case-insensitivity and the isAdminRole classifier live here too.
 // Phase B (skipped when PostgreSQL is unreachable): the full matrix against real
-//   User/Subscription documents — normal free/active/cancel-at-period-end/
+//   User/Subscription documents â€” normal free/active/cancel-at-period-end/
 //   trialing/past_due/canceled users, admins with no subscription / free
 //   billing / no billing field at all, requirePremium enforcement for both
 //   roles, the syncSubscriptionFromStripe session projection (incl. the new
 //   billing.cancelAtPeriodEnd), and the "admins never get a Subscription
 //   row" guarantee.
 //
-// getUserEntitlement(userId) stays backward compatible (no options → pure
+// getUserEntitlement(userId) stays backward compatible (no options â†’ pure
 // subscription entitlement); access-facing callers pass { role }.
 //
 // Standalone script like the other src/tests/*.test.mjs: exit 0 = pass.
@@ -20,8 +20,8 @@
 import fs from 'node:fs'
 
 // --- env injection MUST happen before app.js / config imports ---------------
-process.env.STRIPE_SECRET_KEY = 'sk_test_realx_local_dummy'
-process.env.STRIPE_WEBHOOK_SECRET = 'whsec_realx_local_test_secret'
+process.env.STRIPE_SECRET_KEY = 'sk_test_VECTOR_local_dummy'
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_VECTOR_local_test_secret'
 
 const lines = []
 const log = (...args) => {
@@ -31,7 +31,7 @@ const log = (...args) => {
 }
 const assert = (condition, message) => {
   if (!condition) throw new Error('ASSERTION FAILED: ' + message)
-  log('  ok —', message)
+  log('  ok â€”', message)
 }
 
 const { createTestUser, deleteUsersByIds, findUserById, replaceUserBilling } = await import('./helpers/postgresUsers.mjs')
@@ -45,10 +45,10 @@ const { isAdminRole } = await import('../middlewares/authMiddleware.js')
 const runPhaseA = async () => {
   log('\n--- Phase A: admin bypass + role classifier (no DB) ---')
 
-  // The bypass short-circuits BEFORE any database work — a garbage userId
+  // The bypass short-circuits BEFORE any database work â€” a garbage userId
   // must not matter for an admin.
   let ent = await getUserEntitlement('ffffffffffffffffffffffff', { role: 'admin' })
-  assert(ent.premium === true && ent.tier === 'premium', 'admin role → effective Premium (no DB needed)')
+  assert(ent.premium === true && ent.tier === 'premium', 'admin role â†’ effective Premium (no DB needed)')
   assert(
     ent.status === null && ent.currentPeriodEnd === null && ent.cancelAtPeriodEnd === false,
     'admin entitlement carries no Stripe subscription semantics (status null)'
@@ -58,10 +58,10 @@ const runPhaseA = async () => {
   assert(ent.premium === true, 'admin role match is case-insensitive')
 
   ent = await getUserEntitlement('not-a-valid-project-id', { role: 'publisher' })
-  assert(ent.premium === false && ent.tier === 'free', 'non-admin role does NOT bypass (invalid id → free)')
+  assert(ent.premium === false && ent.tier === 'free', 'non-admin role does NOT bypass (invalid id â†’ free)')
 
   ent = await getUserEntitlement('not-a-valid-project-id')
-  assert(ent.premium === false && ent.status === null, 'no role + invalid id → free (backward compatible)')
+  assert(ent.premium === false && ent.status === null, 'no role + invalid id â†’ free (backward compatible)')
 
   assert(isAdminRole('admin') === true && isAdminRole('ADMIN') === true, 'isAdminRole matches declared admin roles')
   assert(
@@ -98,16 +98,16 @@ const runPhaseB = async () => {
   const nowSec = Math.floor(Date.now() / 1000)
   const futureEnd = new Date((nowSec + 30 * 86400) * 1000)
 
-  const freeUser = await createTestUser({ email: `${marker}-free@realx.test`, name: `${marker} Free`, role: 'user' })
-  const subUser = await createTestUser({ email: `${marker}-sub@realx.test`, name: `${marker} Subscriber`, role: 'user' })
-  const cancelUser = await createTestUser({ email: `${marker}-cancel@realx.test`, name: `${marker} Canceling`, role: 'user' })
-  const trialUser = await createTestUser({ email: `${marker}-trial@realx.test`, name: `${marker} Trialing`, role: 'user' })
-  const dueUser = await createTestUser({ email: `${marker}-due@realx.test`, name: `${marker} PastDue`, role: 'user' })
-  const canceledUser = await createTestUser({ email: `${marker}-gone@realx.test`, name: `${marker} Canceled`, role: 'user' })
-  const syncUser = await createTestUser({ email: `${marker}-sync@realx.test`, name: `${marker} Sync`, role: 'user' })
-  const adminUser = await createTestUser({ email: `${marker}-admin@realx.test`, name: `${marker} Admin`, role: 'admin' })
+  const freeUser = await createTestUser({ email: `${marker}-free@VECTOR.test`, name: `${marker} Free`, role: 'user' })
+  const subUser = await createTestUser({ email: `${marker}-sub@VECTOR.test`, name: `${marker} Subscriber`, role: 'user' })
+  const cancelUser = await createTestUser({ email: `${marker}-cancel@VECTOR.test`, name: `${marker} Canceling`, role: 'user' })
+  const trialUser = await createTestUser({ email: `${marker}-trial@VECTOR.test`, name: `${marker} Trialing`, role: 'user' })
+  const dueUser = await createTestUser({ email: `${marker}-due@VECTOR.test`, name: `${marker} PastDue`, role: 'user' })
+  const canceledUser = await createTestUser({ email: `${marker}-gone@VECTOR.test`, name: `${marker} Canceled`, role: 'user' })
+  const syncUser = await createTestUser({ email: `${marker}-sync@VECTOR.test`, name: `${marker} Sync`, role: 'user' })
+  const adminUser = await createTestUser({ email: `${marker}-admin@VECTOR.test`, name: `${marker} Admin`, role: 'admin' })
   const adminFreeTier = await createTestUser({
-    email: `${marker}-adminfree@realx.test`,
+    email: `${marker}-adminfree@VECTOR.test`,
     name: `${marker} Admin FreeTier`,
     role: 'admin',
     billing: { tier: 'free', subscriptionStatus: null },
@@ -159,58 +159,58 @@ const runPhaseB = async () => {
   })
 
   try {
-    // 1. Normal free user → premium=false (with and without the role option)
+    // 1. Normal free user â†’ premium=false (with and without the role option)
     let ent = await getUserEntitlement(freeUser._id.toString(), { role: 'user' })
-    assert(ent.premium === false && ent.tier === 'free', 'normal free user → premium=false')
+    assert(ent.premium === false && ent.tier === 'free', 'normal free user â†’ premium=false')
     ent = await getUserEntitlement(freeUser._id.toString())
-    assert(ent.premium === false, 'normal free user (role-blind call) → premium=false')
+    assert(ent.premium === false, 'normal free user (role-blind call) â†’ premium=false')
 
-    // 2. Normal active subscriber → premium=true (existing policy untouched)
+    // 2. Normal active subscriber â†’ premium=true (existing policy untouched)
     ent = await getUserEntitlement(subUser._id.toString(), { role: 'user' })
     assert(
       ent.premium === true && ent.tier === 'premium' && ent.status === 'active',
-      'normal active subscriber → premium=true'
+      'normal active subscriber â†’ premium=true'
     )
     assert(
       ent.currentPeriodEnd && ent.currentPeriodEnd.getTime() === futureEnd.getTime(),
       'currentPeriodEnd surfaced from the Subscription projection'
     )
 
-    // 3. Trialing subscriber → premium=true (existing policy)
+    // 3. Trialing subscriber â†’ premium=true (existing policy)
     ent = await getUserEntitlement(trialUser._id.toString(), { role: 'user' })
-    assert(ent.premium === true && ent.status === 'trialing', 'trialing subscriber → premium=true (existing policy)')
+    assert(ent.premium === true && ent.status === 'trialing', 'trialing subscriber â†’ premium=true (existing policy)')
 
-    // 4. past_due subscriber → premium=true (existing grace policy)
+    // 4. past_due subscriber â†’ premium=true (existing grace policy)
     ent = await getUserEntitlement(dueUser._id.toString(), { role: 'user' })
-    assert(ent.premium === true && ent.status === 'past_due', 'past_due subscriber → premium=true (grace policy)')
+    assert(ent.premium === true && ent.status === 'past_due', 'past_due subscriber â†’ premium=true (grace policy)')
 
-    // 5. Canceled subscriber → premium=false
+    // 5. Canceled subscriber â†’ premium=false
     ent = await getUserEntitlement(canceledUser._id.toString(), { role: 'user' })
-    assert(ent.premium === false && ent.status === 'canceled', 'canceled subscriber → premium=false')
+    assert(ent.premium === false && ent.status === 'canceled', 'canceled subscriber â†’ premium=false')
 
-    // 6. Cancel-at-period-end subscriber → STILL Premium until period end
+    // 6. Cancel-at-period-end subscriber â†’ STILL Premium until period end
     ent = await getUserEntitlement(cancelUser._id.toString(), { role: 'user' })
     assert(
       ent.premium === true && ent.cancelAtPeriodEnd === true && ent.status === 'active',
-      'cancel-at-period-end subscriber → premium=true until currentPeriodEnd'
+      'cancel-at-period-end subscriber â†’ premium=true until currentPeriodEnd'
     )
 
-    // 6-8. Admins — Premium with NO subscription, NO matter what billing says
+    // 6-8. Admins â€” Premium with NO subscription, NO matter what billing says
     ent = await getUserEntitlement(adminUser._id.toString(), { role: 'admin' })
     assert(
       ent.premium === true && ent.tier === 'premium' && ent.status === null,
-      'admin without subscription → premium=true (status null = no Stripe sub)'
+      'admin without subscription â†’ premium=true (status null = no Stripe sub)'
     )
     ent = await getUserEntitlement(adminFreeTier._id.toString(), { role: 'admin' })
     assert(
       ent.premium === true && ent.status === null,
-      'admin with billing.tier=free → premium=true (role bypass wins)'
+      'admin with billing.tier=free â†’ premium=true (role bypass wins)'
     )
 
     // Admin with NO billing field at all (legacy/pre-declaration documents)
     await replaceUserBilling(adminUser._id, null)
     ent = await getUserEntitlement(adminUser._id.toString(), { role: 'admin' })
-    assert(ent.premium === true, 'admin with no billing field at all → premium=true')
+    assert(ent.premium === true, 'admin with no billing field at all â†’ premium=true')
 
     // 9/10. Admins must NEVER have a Subscription row (no fake records)
     const adminSubCount = await countSubscriptions({ userId: adminUser._id.toString() })
@@ -218,7 +218,7 @@ const runPhaseB = async () => {
     const adminFreeSubCount = await countSubscriptions({ userId: adminFreeTier._id.toString() })
     assert(adminFreeSubCount === 0, 'admin free-tier entitlement resolution created no Subscription record')
 
-    // 11. The session projection: active subscription → billing.tier=premium,
+    // 11. The session projection: active subscription â†’ billing.tier=premium,
     //     subscriptionStatus=active, cancelAtPeriodEnd surfaced (written by the
     //     SAME syncSubscriptionFromStripe the webhook/verify-session use)
     const synced = await syncSubscriptionFromStripe({
@@ -236,34 +236,34 @@ const runPhaseB = async () => {
         metadata: { userId: syncUser._id.toString() },
       },
     })
-    assert(synced.user && synced.tier === 'premium', 'syncSubscriptionFromStripe → tier premium')
+    assert(synced.user && synced.tier === 'premium', 'syncSubscriptionFromStripe â†’ tier premium')
     const syncedDoc = await findUserById(syncUser._id)
     assert(
       syncedDoc.billing.tier === 'premium' && syncedDoc.billing.subscriptionStatus === 'active',
-      "active subscription → billing.tier=premium + subscriptionStatus=active (session payload)"
+      "active subscription â†’ billing.tier=premium + subscriptionStatus=active (session payload)"
     )
     assert(
       syncedDoc.billing.cancelAtPeriodEnd === false && syncedDoc.billing.currentPeriodEnd instanceof Date,
       'billing.cancelAtPeriodEnd + currentPeriodEnd projected for the session'
     )
 
-    // 19. requirePremium enforcement — server-authoritative for both roles
+    // 19. requirePremium enforcement â€” server-authoritative for both roles
     let nexted = false
     let resAdmin = makeRes()
     const reqAdmin = { user: { id: adminUser._id.toString(), role: 'admin' } }
     await requirePremium(reqAdmin, resAdmin, () => { nexted = true })
-    assert(nexted === true && resAdmin.statusCode === null, 'requirePremium: admin without subscription → allowed')
+    assert(nexted === true && resAdmin.statusCode === null, 'requirePremium: admin without subscription â†’ allowed')
     assert(reqAdmin.entitlement?.premium === true, 'requirePremium attaches the admin effective entitlement')
 
     nexted = false
     let resFree = makeRes()
     await requirePremium({ user: { id: freeUser._id.toString(), role: 'user' } }, resFree, () => { nexted = true })
-    assert(nexted === false && resFree.statusCode === 403, 'requirePremium: normal free user → 403')
+    assert(nexted === false && resFree.statusCode === 403, 'requirePremium: normal free user â†’ 403')
 
     nexted = false
     let resSub = makeRes()
     await requirePremium({ user: { id: subUser._id.toString(), role: 'user' } }, resSub, () => { nexted = true })
-    assert(nexted === true && resSub.statusCode === null, 'requirePremium: normal active subscriber → allowed')
+    assert(nexted === true && resSub.statusCode === null, 'requirePremium: normal active subscriber â†’ allowed')
 
     log('Phase B passed')
   } finally {
@@ -293,3 +293,4 @@ try {
     lines.join('\n') + '\n'
   )
 }
+

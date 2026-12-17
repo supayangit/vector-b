@@ -1,12 +1,12 @@
-// Phase 4 — Recommendation API integration suite (REAL end-to-end).
+﻿// Phase 4 â€” Recommendation API integration suite (REAL end-to-end).
 //
-// WHAT THIS PROVES (through the real Express app — no mocks, no stubs):
+// WHAT THIS PROVES (through the real Express app â€” no mocks, no stubs):
 //   Group 1  guest contracts: envelope shape, public-only statuses, limit
 //            honored via QUERY PARAM + clamping, watch-next 400/404 paths
 //   Group 2  personalization through the REAL Better Auth session flow
-//            (real sign-up → DB email verification → real sign-in → real
+//            (real sign-up â†’ DB email verification â†’ real sign-in â†’ real
 //            session cookie): user-scoped dislike filtering, watch-history
-//            exclusion, interest ranking — with two different users A/B
+//            exclusion, interest ranking â€” with two different users A/B
 //   Group 3  cache behavior proven at the PostgreSQL query level (command
 //            monitoring): a user cache HIT runs ZERO candidate-pipeline
 //            reads (watchHistory/interactions/tags), keys are user-scoped,
@@ -17,9 +17,9 @@
 //            must resume when Redis returns
 //
 // WHY REAL AUTH: the Better Auth session cookie is a signed envelope that
-// cannot be forged (verified empirically in the Phase 4 probes — a locally
+// cannot be forged (verified empirically in the Phase 4 probes â€” a locally
 // "signed" token is always rejected by getSession). The suite therefore
-// creates REAL users via auth.api (signUpEmail → emailVerified in DB →
+// creates REAL users via auth.api (signUpEmail â†’ emailVerified in DB â†’
 // signInEmail with returnHeaders) and replays the issued session cookie.
 // Users are anchored by synthetic emails so cleanup is deterministic.
 //
@@ -80,10 +80,10 @@ const testAsync = async (name, fn) => {
 	try {
 		await fn()
 		passed.push(name)
-		console.log(`  ✅ ${name}`)
+		console.log(`  âœ… ${name}`)
 	} catch (error) {
 		failed.push({ name, error })
-		console.log(`  ❌ ${name}\n     ${String(error?.message || error).split('\n')[0]}`)
+		console.log(`  âŒ ${name}\n     ${String(error?.message || error).split('\n')[0]}`)
 	}
 }
 
@@ -92,16 +92,16 @@ const SECTION = (title) => console.log(`\n--- ${title} ---`)
 // --- PostgreSQL query audit -----------------------------------------------------
 const markCommands = () => recordedCommands.length
 const commandsSince = (mark) => recordedCommands.slice(mark)
-// Unambiguous candidate-pipeline markers. Deliberately NOT 'videos' — cache-hit
-// hydration legitimately issues one videos find + populate lookups — and NOT
-// 'categories'/'user' — better-auth reads user per request and hydration
+// Unambiguous candidate-pipeline markers. Deliberately NOT 'videos' â€” cache-hit
+// hydration legitimately issues one videos find + populate lookups â€” and NOT
+// 'categories'/'user' â€” better-auth reads user per request and hydration
 // populates categories. watchHistory/interactions/tags are ONLY ever read by
 // the candidate pipeline itself.
 const pipelineReads = (commands) => commands.filter((statement) => /\b(?:watch_history|interactions|video_categories|video_tags)\b/i.test(statement) && !/WHERE\s+v\.id\s*=\s*ANY\(/i.test(statement))
 
 // --- Hermetic cleanup (email-anchored; runtime-id children) ------------------
 // Safe at any point (pre-run, post-run, after a crash): the synthetic users are
-// resolved from their synthetic EMAILS — never from in-memory state — then
+// resolved from their synthetic EMAILS â€” never from in-memory state â€” then
 // their auth documents, TMP-prefixed content, history/interactions and THEIR
 // cache keys are removed. Real data is only ever read.
 const cleanupAll = async () => {
@@ -116,7 +116,7 @@ const cleanupAll = async () => {
 }
 
 // --- HTTP helpers -------------------------------------------------------------
-// `limit` MUST go in the query string — the controller reads req.query.limit;
+// `limit` MUST go in the query string â€” the controller reads req.query.limit;
 // passing it as a header would silently fall back to the 20-item default.
 const api = request(app)
 
@@ -159,7 +159,7 @@ const scanKeys = async (pattern) => {
 	return found
 }
 
-// Key scheme (recommendationCache.js): realx:rec:v{N}:feed:user:{userId}:{surface}[:{videoId}]
+// Key scheme (recommendationCache.js): VECTOR:rec:v{N}:feed:user:{userId}:{surface}[:{videoId}]
 const userKeyPattern = (userId) =>
 	`${RECOMMENDATION_KEY_PREFIX}v${RECOMMENDATION_CACHE_VERSION}:feed:user:${userId}:*`
 
@@ -183,10 +183,10 @@ const deleteSyntheticCacheKeys = async () => {
 }
 
 // --- Real Better Auth users (probe-proven flow) ------------------------------
-// signUpEmail → flip emailVerified in the DB (verification mail cannot be
-// delivered from a test run) → signInEmail with returnHeaders → replay the
-// issued session cookie. The runtime user id is captured from getSession —
-// the exact object the optional-auth middleware attaches to req.user — so
+// signUpEmail â†’ flip emailVerified in the DB (verification mail cannot be
+// delivered from a test run) â†’ signInEmail with returnHeaders â†’ replay the
+// issued session cookie. The runtime user id is captured from getSession â€”
+// the exact object the optional-auth middleware attaches to req.user â€” so
 // fixtures, history and cache keys always line up with the served requests.
 const createVerifiedUser = async (email, name) => {
 	await getAuth().api.signUpEmail({ body: { name, email, password: PASSWORD } })
@@ -245,9 +245,9 @@ const seedFixture = async () => {
 	return { catTech, catCooking, tagReact, tagJs, tagGolf, watchedA, relatedA1, relatedA2, viralUnrelated, dislikedVideo, watchedB, processingVideo }
 }
 
-// --- Group 1 — guest contracts ---------------------------------------------------
+// --- Group 1 â€” guest contracts ---------------------------------------------------
 const runGuestTests = async () => {
-	SECTION('Group 1 — guest contracts')
+	SECTION('Group 1 â€” guest contracts')
 
 	await testAsync('guest home: envelope shape + valid video cards', async () => {
 		const res = await getHome({ limit: 10 })
@@ -286,10 +286,10 @@ const runGuestTests = async () => {
 		assert.equal(res.status, 200)
 		const slugs = res.body.data.map((v) => v.slug)
 		assert.ok(!slugs.includes(TMP_PREFIX + 'processing'), 'processing video leaked into guest feed')
-		// The guest engine ranks by wPopularity·Popularity + wRecency·Recency, so a
+		// The guest engine ranks by wPopularityÂ·Popularity + wRecencyÂ·Recency, so a
 		// pure views-descending order is NOT part of the contract (a fresher video
 		// may legitimately outrank a slightly more-viewed one). Only a video that
-		// dominates another on EVERY popularity counter (views, likes, comments —
+		// dominates another on EVERY popularity counter (views, likes, comments â€”
 		// normalizeCounter is monotone per counter under any pool maxima) AND is
 		// strictly fresher is provably ranked higher under ANY non-negative
 		// weights. viral (1M/9999/999 @ 400d) vs disliked (900k/900/90 @ 1000d)
@@ -324,9 +324,9 @@ const runGuestTests = async () => {
 	})
 }
 
-// --- Group 2 — personalization through the real session flow ---------------------
+// --- Group 2 â€” personalization through the real session flow ---------------------
 const runPersonalizedTests = async () => {
-	SECTION('Group 2 — personalized feeds (real Better Auth sessions)')
+	SECTION('Group 2 â€” personalized feeds (real Better Auth sessions)')
 
 	await testAsync('A home: session resolves; disliked + own watched videos are excluded', async () => {
 		await deleteSyntheticCacheKeys()
@@ -377,9 +377,9 @@ const runPersonalizedTests = async () => {
 
 // [ANCHOR-G3]
 
-// --- Group 3 — cache behavior (proven at the PostgreSQL query level) -------------
+// --- Group 3 â€” cache behavior (proven at the PostgreSQL query level) -------------
 const runCacheTests = async () => {
-	SECTION('Group 3 — cache behavior (driver-level proof)')
+	SECTION('Group 3 â€” cache behavior (driver-level proof)')
 
 	await testAsync('cache MISS runs the pipeline; immediate repeat is a HIT with ZERO pipeline reads', async () => {
 		await deleteSyntheticCacheKeys()
@@ -453,14 +453,14 @@ const runCacheTests = async () => {
 
 // [ANCHOR-G4]
 
-// --- Group 4 — degraded dependency: Redis down must fail OPEN --------------------
+// --- Group 4 â€” degraded dependency: Redis down must fail OPEN --------------------
 const runRedisDownTests = async () => {
-	SECTION('Group 4 — Redis down: fail-open, then recovery')
+	SECTION('Group 4 â€” Redis down: fail-open, then recovery')
 
 		await testAsync('with the shared client DOWN the API still serves 200 + filtered PostgreSQL content', async () => {
 		await deleteSyntheticCacheKeys()
 		// The cache module reads REDIS_URL once at import, so env-poisoning
-		// cannot work — force the shared singleton down instead. ioredis
+		// cannot work â€” force the shared singleton down instead. ioredis
 		// disconnect() is terminal: subsequent ops reject immediately, which
 		// the cache layer must swallow (fail-open) without failing the request.
 		const client = getRecommendationCacheClient()
@@ -470,7 +470,7 @@ const runRedisDownTests = async () => {
 				getHome({ cookie: auth.cookieA, limit: 10 }),
 				new Promise((_, reject) =>
 					setTimeout(
-						() => reject(new Error('request did not resolve in 15s — cache layer blocked the request instead of failing open')),
+						() => reject(new Error('request did not resolve in 15s â€” cache layer blocked the request instead of failing open')),
 						15000
 					)
 				),
@@ -488,7 +488,7 @@ const runRedisDownTests = async () => {
 		}
 	})
 
-	await testAsync('after Redis returns, caching resumes (miss → HIT again)', async () => {
+	await testAsync('after Redis returns, caching resumes (miss â†’ HIT again)', async () => {
 		await deleteSyntheticCacheKeys()
 		const first = await getHome({ cookie: auth.cookieA, limit: 10 })
 		assert.equal(first.status, 200)
@@ -510,27 +510,27 @@ const main = async () => {
 	const pool = getPool()
 	const originalQuery = pool.query.bind(pool)
 	pool.query = (query, ...args) => { recordedCommands.push(typeof query === 'string' ? query : query.text); return originalQuery(query, ...args) }
-	console.log('════════════════════════════════════════════════════════')
-	console.log('Phase 4 — Recommendation API integration suite')
-	console.log('════════════════════════════════════════════════════════')
+	console.log('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•')
+	console.log('Phase 4 â€” Recommendation API integration suite')
+	console.log('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•')
 
 	try {
 		await testRedis()
-		console.log('✅ Redis reachable (pre-flight)')
+		console.log('âœ… Redis reachable (pre-flight)')
 	} catch (error) {
-		console.error('❌ Redis pre-flight failed — this suite tests LIVE cache behavior:', error?.message || error)
+		console.error('âŒ Redis pre-flight failed â€” this suite tests LIVE cache behavior:', error?.message || error)
 		process.exit(1)
 	}
 
 	try {
-		console.log('✅ PostgreSQL query audit enabled')
+		console.log('âœ… PostgreSQL query audit enabled')
 
-		await cleanupAll() // pre-clean → idempotent re-runs
+		await cleanupAll() // pre-clean â†’ idempotent re-runs
 		await setupUsers()
-		console.log(`✅ Real users A/B created + signed in (${auth.userAId} / ${auth.userBId})`)
+		console.log(`âœ… Real users A/B created + signed in (${auth.userAId} / ${auth.userBId})`)
 
 		fixture = await seedFixture()
-		console.log('✅ Hermetic fixture seeded (2 cats, 3 tags, 7 videos, 2 watches, 1 dislike)')
+		console.log('âœ… Hermetic fixture seeded (2 cats, 3 tags, 7 videos, 2 watches, 1 dislike)')
 
 		try {
 			await runGuestTests()
@@ -539,10 +539,10 @@ const main = async () => {
 			await runRedisDownTests()
 		} finally {
 			const cleaned = await cleanupAll()
-			console.log(`\n🧹 post-run cleanup: ${cleaned.users} users, ${cleaned.videos} videos, ${cleaned.cacheKeys} cache keys removed`)
+			console.log(`\nðŸ§¹ post-run cleanup: ${cleaned.users} users, ${cleaned.videos} videos, ${cleaned.cacheKeys} cache keys removed`)
 		}
 	} catch (error) {
-		console.error('\n💥 Suite aborted by an unexpected error:', error)
+		console.error('\nðŸ’¥ Suite aborted by an unexpected error:', error)
 		failed.push({ name: 'suite-bootstrap', error })
 	} finally {
 		try {
@@ -556,16 +556,17 @@ const main = async () => {
 			await closePool()
 		} catch {}
 
-		console.log('\n════════════════════════════════════════════════════════')
+		console.log('\nâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•')
 		console.log(`RESULT: ${passed.length} passed, ${failed.length} failed (of ${passed.length + failed.length})`)
 		if (failed.length > 0) {
 			console.log('\nFailed tests:')
-			for (const f of failed) console.log(`  ❌ ${f.name}`)
+			for (const f of failed) console.log(`  âŒ ${f.name}`)
 			process.exitCode = 1
 		} else {
-			console.log('🎉 All Phase 4 API integration checks passed.')
+			console.log('ðŸŽ‰ All Phase 4 API integration checks passed.')
 		}
 	}
 }
 
 main()
+

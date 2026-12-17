@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+﻿import { betterAuth } from "better-auth";
 import { getPool } from "./pg.js";
 import { authSchemaOptions } from "./authSchemaOptions.js";
 import { recordActivity } from "../services/admin/activity.service.js";
@@ -67,7 +67,7 @@ export const getAuth = () => {
       },
       ipAddress: {
         ipAddressHeaders: ["x-forwarded-for"],
-        // better-auth expects IP addresses / CIDR ranges — the symbolic names
+        // better-auth expects IP addresses / CIDR ranges â€” the symbolic names
         // ("loopback", "linklocal", "uniquelocal") are silently rejected and
         // logged as invalid at runtime. These are their CIDR equivalents.
         trustedProxies: [
@@ -92,11 +92,11 @@ export const getAuth = () => {
 
         await sendEmail({
           to: user.email,
-          subject: "Reset your RealX password",
+          subject: "Reset your VECTOR password",
           text: [
             `Hello ${user.name || "there"},`,
             "",
-            "We received a request to reset your password for your RealX account.",
+            "We received a request to reset your password for your VECTOR account.",
             "",
             "If you did not request a password reset, please ignore this email.",
             "",
@@ -109,11 +109,11 @@ export const getAuth = () => {
 
         await sendEmail({
           to: user.email,
-          subject: "Your RealX password has been reset",
+          subject: "Your VECTOR password has been reset",
           text: [
             `Hello ${user.name || "there"},`,
             "",
-            "Your password has been successfully reset for your RealX account.",
+            "Your password has been successfully reset for your VECTOR account.",
             "",
             "If you did not perform this action, please secure your account or contact our support team immediately.",
           ].join("\n"),
@@ -128,11 +128,11 @@ export const getAuth = () => {
 
         await sendEmail({
           to: user.email,
-          subject: "Verify your RealX account",
+          subject: "Verify your VECTOR account",
           text: [
             `Hello ${user.name || "there"},`,
             "",
-            "Please verify your RealX account using the link below:",
+            "Please verify your VECTOR account using the link below:",
             "",
             verificationUrl.toString(),
           ].join("\n"),
@@ -150,3 +150,4 @@ export const getAuth = () => {
 
   return authInstance;
 };
+

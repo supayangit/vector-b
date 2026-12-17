@@ -1,0 +1,82 @@
+
+--- Phase A: contract (no DB) ---
+  ok — entitlement without session → rejected (401 with DB wired, 500 while requireAuth cannot resolve sessions)
+  ok — webhook without signature → 400
+  ok — malformed signature → 400
+  ok — malformed event body → 400
+Phase A passed
+
+--- Entitlement policy (pure) ---
+  ok — null status → free
+  ok — active → premium
+  ok — trialing → premium
+  ok — past_due → premium (grace policy)
+  ok — canceled → free
+  ok — unpaid → free
+  ok — incomplete → free
+  ok — incomplete_expired → free
+  ok — paused → free
+  ok — active + periodEnd 48h past → free (stale webhook guard)
+  ok — active + cancelAtPeriodEnd (period in future) → premium (access until period end)
+  ok — past_due exempt from stale guard
+  ok — FREE_ENTITLEMENT shape
+Entitlement policy passed
+
+--- Phase B: signed-webhook subscription lifecycle (DB required) ---
+  ok — entitlement without session → 401 (DB wired)
+  ok — checkout without session → 401
+  ok — portal without session → 401
+  ok — no subscription → free
+  ok — checkout.session.completed → 200 acked
+  ok — Subscription.userId set
+  ok — Subscription.status = active (retrieve fallback)
+  ok — Subscription.plan = premium
+  ok — Subscription.stripePriceId null on checkout stub (no items in fallback snapshot)
+  ok — Subscription.cancelAtPeriodEnd = false
+  ok — Subscription.currentPeriodEnd null on checkout stub (no period fields in fallback snapshot)
+  ok — WebhookEvent ledger row marked processed
+  ok — entitlement → premium after checkout
+  ok — checkout unlock (Subscription + entitlement + ledger)
+  ok — duplicate event → 200 {duplicate: true}
+  ok — duplicate did not duplicate the Subscription row
+  ok — duplicate delivery idempotent
+  ok — subscription.created → 200 acked
+  ok — subscription.created upsert converged (no new row)
+  ok — stripePriceId synced from subscription items
+  ok — currentPeriodEnd hydrated from the subscription snapshot
+  ok — subscription.created idempotent upsert + priceId sync
+  ok — cancel-at-period-end update → 200 acked
+  ok — entitlement: premium + cancelAtPeriodEnd=true (access until period end)
+  ok — cancel-at-period-end keeps access
+  ok — trialing update → 200 acked
+  ok — trialing → premium
+  ok — past_due update → 200 acked
+  ok — past_due → premium (documented grace policy)
+  ok — unpaid update → 200 acked
+  ok — unpaid → free
+  ok — incomplete update → 200 acked
+  ok — incomplete → free
+  ok — incomplete_expired update → 200 acked
+  ok — incomplete_expired → free
+  ok — stale-active update → 200 acked
+  ok — stale active (periodEnd 48h past) → free (fail closed)
+  ok — fresh active update → 200 acked
+  ok — fresh active → premium
+  ok — invoice.payment_failed (Stripe unreachable) → 200 acked gracefully
+  ok — invoice.payment_failed graceful when retrieve fails
+  ok — subscription.deleted → 200 acked
+  ok — Subscription.status = canceled
+  ok — Subscription.canceledAt set on deletion
+  ok — deletion → free, canceledAt recorded
+Phase B part 2 passed
+  ok — requirePremium: canceled/free user → 403 PREMIUM_REQUIRED
+  ok — requirePremium: no user → 401
+  ok — requirePremium: premium projection (legacy fallback) → next()
+  ok — legacy User.billing fallback → premium
+  ok — requirePremium middleware (401 / 403 / allow) + legacy fallback
+  ok — Subscription rejects an invalid status
+  ok — Subscription rejects a missing userId
+  ok — duplicate stripeSubscriptionId → unique index 11000
+  ok — Subscription model validation + unique indexes
+
+All subscription lifecycle tests passed

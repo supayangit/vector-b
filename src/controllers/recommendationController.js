@@ -12,7 +12,7 @@
 
 import asyncHandler from '../utils/asyncHandler.js'
 import { logRecommendationRequest, resolveRecommendationRequestId } from '../utils/recommendationLogger.js'
-import { getVideoById } from '../repositories/videoRepository.js'
+import { getPublicVideoById } from '../repositories/videoRepository.js'
 import { isValidId } from '../utils/id.js'
 import { PUBLIC_VIDEO_STATUSES, MAX_CANDIDATE_LIMIT } from '../services/recommendation/candidateService.js'
 import { FEED_SURFACES } from '../services/recommendation/recommendationCache.js'
@@ -165,7 +165,7 @@ export const getWatchNextRecommendations = asyncHandler(async (req, res) => {
 
 	// The current video must be publicly available (same contract as every
 	// feed service) — one bounded single-id lookup.
-	const currentVideo = await getVideoById(idString)
+	const currentVideo = await getPublicVideoById(idString)
 	if (!currentVideo || !PUBLIC_VIDEO_STATUSES.includes(currentVideo.status)) {
 		return res.status(404).json({
 			success: false,

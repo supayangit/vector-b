@@ -26,6 +26,10 @@ const categoryJson = `COALESCE((SELECT jsonb_agg(jsonb_build_object('_id',c.id,'
 const tagJson = `COALESCE((SELECT jsonb_agg(jsonb_build_object('_id',t.id,'name',t.name,'slug',t.slug) ORDER BY vt.position,t.id)
   FROM video_tags vt JOIN tags t ON t.id=vt.tag_id WHERE vt.video_id=v.id),'[]'::jsonb)`
 const uploaderJson = `CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object('_id',u.id,'name',u.name,'email',u.email,'image',u.image) END`
+// A linked video's metadata is public only while its news post is published.
+// Keep this predicate on every public video query; admin/recovery queries use
+// the unfiltered baseSelect deliberately.
+const publicPostVisibility = `(v.quote_id IS NULL OR EXISTS (SELECT 1 FROM quotes qp WHERE qp.id=v.quote_id AND qp.status='published'))`
 const baseSelect = `SELECT ${videoColumns}, ${uploaderJson} AS uploader, ${categoryJson} AS "categoryIds", ${tagJson} AS "tagIds"
   FROM videos v LEFT JOIN "user" u ON u.id=v.uploader_id`
 const videoValues = (data = {}) => {
@@ -97,12 +101,21 @@ export const getVideoById = async (id, executor) => {
   const { rows } = await db(executor).query(`${baseSelect} WHERE v.id=$1 LIMIT 1`, [idString(id)])
   return serializeVideo(rows[0])
 }
+export const getPublicVideoById = async (id, executor) => {
+  const { rows } = await db(executor).query(`${baseSelect} WHERE v.id=$1 AND v.status='published' AND ${publicPostVisibility} LIMIT 1`, [idString(id)])
+  return serializeVideo(rows[0])
+}
+export const getPublicVideoAvailabilityById = async (id, executor) => {
+  const { rows } = await db(executor).query(`SELECT v.id AS "_id",v.status,v.is_premium AS "isPremium" FROM videos v
+    WHERE v.id=$1 AND v.status='published' AND ${publicPostVisibility} LIMIT 1`, [idString(id)])
+  return rows[0] || null
+}
 export const getVideoSummaryById = async (id, executor) => {
   const { rows } = await db(executor).query(`SELECT id AS "_id",status,"deletion_status" AS "deletionStatus",title FROM videos WHERE id=$1 LIMIT 1`, [idString(id)])
   return rows[0] || null
 }
 export const getPublishedVideoPremiumById = async (id, executor) => {
-  const { rows } = await db(executor).query(`SELECT id AS "_id",is_premium AS "isPremium" FROM videos WHERE id=$1 AND status='published' LIMIT 1`, [idString(id)])
+  const { rows } = await db(executor).query(`SELECT v.id AS "_id",v.is_premium AS "isPremium" FROM videos v WHERE v.id=$1 AND v.status='published' AND ${publicPostVisibility} LIMIT 1`, [idString(id)])
   return rows[0] || null
 }
 export const getVideoBySlug = async (slug, executor) => {
@@ -118,12 +131,12 @@ export const listVideoSlugsMatching = async (base, excludeId, executor) => {
 }
 export const listFeaturedVideos = async (limit = 10, executor) => {
   const size = Math.max(1, Math.min(100, Number.parseInt(limit, 10) || 10))
-  const { rows } = await db(executor).query(`${baseSelect} WHERE v.is_featured=true AND v.status='published' ORDER BY v.created_at DESC,v.id DESC LIMIT $1`, [size])
+  const { rows } = await db(executor).query(`${baseSelect} WHERE v.is_featured=true AND v.status='published' AND ${publicPostVisibility} ORDER BY v.created_at DESC,v.id DESC LIMIT $1`, [size])
   return rows.map(serializeVideo)
 }
 export const listPublishedVideos = async ({ page = 1, limit = 20, skip, order = 'newest', categoryId, tagId, categoryIds, tagIds, excludedIds, uploaderId, isPremium, search, createdAfter, createdBefore, minViews, hasThumbnail = false } = {}, executor) => {
   const pagination = pageOptions({page,limit,skip})
-  const values=[]; const where=[`v.status='published'`]
+  const values=[]; const where=[`v.status='published'`, publicPostVisibility]
   for (const [field,value] of [['categoryId',categoryId],['tagId',tagId],['uploaderId',uploaderId]]) if(value != null){values.push(String(value)); where.push(field==='categoryId'?`EXISTS(SELECT 1 FROM video_categories x WHERE x.video_id=v.id AND x.category_id=$${values.length})`:field==='tagId'?`EXISTS(SELECT 1 FROM video_tags x WHERE x.video_id=v.id AND x.tag_id=$${values.length})`:`v.uploader_id=$${values.length}`)}
   if(Array.isArray(categoryIds)&&categoryIds.length){values.push(categoryIds.map(String));where.push(`EXISTS(SELECT 1 FROM video_categories x WHERE x.video_id=v.id AND x.category_id=ANY($${values.length}::text[]))`)}
   if(Array.isArray(tagIds)&&tagIds.length){values.push(tagIds.map(String));where.push(`EXISTS(SELECT 1 FROM video_tags x WHERE x.video_id=v.id AND x.tag_id=ANY($${values.length}::text[]))`)}
@@ -144,11 +157,11 @@ export const listPublishedVideoCandidates = async ({limit=500,...filters}={},exe
   return result.videos
 }
 export const listRelatedVideoCandidates = async (currentVideoId, executor) => {
-  const { rows } = await db(executor).query(`${baseSelect} WHERE v.status='published' AND v.id<>$1 ORDER BY v.created_at DESC,v.id DESC`, [idString(currentVideoId, 'videoId')])
+  const { rows } = await db(executor).query(`${baseSelect} WHERE v.status='published' AND ${publicPostVisibility} AND v.id<>$1 ORDER BY v.created_at DESC,v.id DESC`, [idString(currentVideoId, 'videoId')])
   return rows.map(serializeVideo)
 }
 export const listTrendingFeedCandidates = async ({ categoryId, search } = {}, executor) => {
-  const values=[];const where=[`v.status='published'`]
+  const values=[];const where=[`v.status='published'`, publicPostVisibility]
   if(categoryId){values.push(idString(categoryId,'categoryId'));where.push(`EXISTS(SELECT 1 FROM video_categories x WHERE x.video_id=v.id AND x.category_id=$${values.length})`)}
   if(search){values.push(`%${String(search).trim().replace(/[\\%_]/g,'\\$&')}%`);where.push(`(v.title ILIKE $${values.length} ESCAPE '\\' OR v.description ILIKE $${values.length} ESCAPE '\\')`)}
   const {rows}=await db(executor).query(`${baseSelect} WHERE ${where.join(' AND ')} ORDER BY v.created_at DESC,v.id DESC`,values)
@@ -165,18 +178,21 @@ export const listAdminVideos = async ({page=1,limit=15,search='',status='',categ
   if(isFeatured==='true'||isFeatured===true)where.push('v.is_featured=true');else if(isFeatured==='false'||isFeatured===false)where.push('v.is_featured=false')
   const clause=where.length?` WHERE ${where.join(' AND ')}`:''
   const count=await db(executor).query(`SELECT count(*)::int AS count FROM videos v${clause}`,values)
-  const {rows}=await db(executor).query(`${baseSelect}${clause} ORDER BY v.created_at DESC,v.id DESC LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.limit,p.skip])
+  const adminSelect = `SELECT ${videoColumns}, ${uploaderJson} AS uploader, ${categoryJson} AS "categoryIds", ${tagJson} AS "tagIds",
+    v.quote_id AS "quoteId", CASE WHEN q.id IS NULL THEN NULL ELSE jsonb_build_object('id',q.id,'slug',q.slug,'headline',q.headline,'status',q.status) END AS "linkedPost"
+    FROM videos v LEFT JOIN "user" u ON u.id=v.uploader_id LEFT JOIN quotes q ON q.id=v.quote_id`
+  const {rows}=await db(executor).query(`${adminSelect}${clause} ORDER BY v.created_at DESC,v.id DESC LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.limit,p.skip])
   return {videos:rows.map(serializeVideo),total:count.rows[0].count,page:p.page,limit:p.limit}
 }
 export const listVideosByIds = async (ids, { publishedOnly = false } = {}, executor) => {
   const unique=[...new Set((ids||[]).filter(Boolean).map(String))]; if(!unique.length)return []
-  const {rows}=await db(executor).query(`${baseSelect} WHERE v.id=ANY($1::text[])${publishedOnly?" AND v.status='published'":""} ORDER BY array_position($1::text[],v.id),v.id`,[unique])
+  const {rows}=await db(executor).query(`${baseSelect} WHERE v.id=ANY($1::text[]) AND ${publicPostVisibility}${publishedOnly?" AND v.status='published'":""} ORDER BY array_position($1::text[],v.id),v.id`,[unique])
   return rows.map(serializeVideo)
 }
 export const searchVideos = async ({ page = 1, limit = 20, skip, category, search = '', sort = 'relevance', duration = 'all' } = {}, executor) => {
   const p = pageOptions({ page, limit, skip }, 100)
   const values = []
-  const where = [`v.status = 'published'`]
+  const where = [`v.status = 'published'`, publicPostVisibility]
 
   // Duration filters (seconds), mirroring the former MongoDB ranges.
   const durationRanges = {
@@ -321,7 +337,7 @@ export const incrementVideoCounter = async (id, counter, delta, executor) => {
   return rows[0]?.value ?? null
 }
 export const incrementPublishedViewCount = async (id, executor) => {
-  const { rows } = await db(executor).query(`UPDATE videos SET stats_views_count=stats_views_count+1,updated_at=now() WHERE id=$1 AND status='published' RETURNING stats_views_count AS value`, [idString(id)])
+  const { rows } = await db(executor).query(`UPDATE videos v SET stats_views_count=stats_views_count+1,updated_at=now() WHERE v.id=$1 AND v.status='published' AND ${publicPostVisibility} RETURNING stats_views_count AS value`, [idString(id)])
   return rows[0]?.value ?? null
 }
 const replaceVideoLinks = async (videoId, ids, table, column, counterTable, executor) => {

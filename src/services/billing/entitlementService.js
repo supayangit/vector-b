@@ -1,7 +1,7 @@
-// Entitlement service (Phase 3 — Milestone 4 upgrade).
+﻿// Entitlement service (Phase 3 â€” Milestone 4 upgrade).
 //
 // The SINGLE authority for "is this user Premium?". No controller, middleware
-// or client may interpret subscription/billing state on its own — everything
+// or client may interpret subscription/billing state on its own â€” everything
 // asks getUserEntitlement(userId).
 //
 // Resolution order:
@@ -9,21 +9,21 @@
 //      subscriptionService.syncSubscriptionFromStripe),
 //   2. legacy User.billing fallback (documents created before the
 //      Subscription model existed / direct test seeds).
-//   3. neither → Free.
+//   3. neither â†’ Free.
 //
 // POLICY (documented, deliberate):
-//   - active   → premium, UNLESS currentPeriodEnd lapsed more than
+//   - active   â†’ premium, UNLESS currentPeriodEnd lapsed more than
 //                STALE_PERIOD_GRACE_MS ago (protects against missed webhooks;
 //                Stripe's own dunning cancels long-overdue subscriptions).
-//   - trialing → premium (same stale guard).
-//   - past_due → premium (grace — matches the original PREMIUM_STATUSES
+//   - trialing â†’ premium (same stale guard).
+//   - past_due â†’ premium (grace â€” matches the original PREMIUM_STATUSES
 //                policy: access is not pulled while Stripe retries the card).
-//   - canceled / unpaid / incomplete / incomplete_expired / paused → free.
+//   - canceled / unpaid / incomplete / incomplete_expired / paused â†’ free.
 //                Stripe only flips the status to 'canceled' once the paid
 //                period actually ends in the cancel-at-period-end flow, so
 //                no paying user loses access early (cancelAtPeriodEnd stays
 //                'active' in Stripe until then).
-//   - unknown / null status → free (fail closed).
+//   - unknown / null status â†’ free (fail closed).
 
 import { findSubscriptionByUserId } from '../../repositories/subscriptionRepository.js'
 import { findUserById } from '../../repositories/userRepository.js'
@@ -45,7 +45,7 @@ export const FREE_ENTITLEMENT = Object.freeze({
 })
 
 /**
- * Derives an entitlement from a normalized billing state. Pure — unit-testable
+ * Derives an entitlement from a normalized billing state. Pure â€” unit-testable
  * without a database.
  */
 export const deriveEntitlement = ({ status, currentPeriodEnd, cancelAtPeriodEnd }) => {
@@ -67,7 +67,7 @@ export const deriveEntitlement = ({ status, currentPeriodEnd, cancelAtPeriodEnd 
     Date.now() > currentPeriodEnd.getTime() + STALE_PERIOD_GRACE_MS
 
   if (isStale) {
-    // Stale 'active' — the period ended and no renewal webhook arrived. Fail
+    // Stale 'active' â€” the period ended and no renewal webhook arrived. Fail
     // closed rather than granting access from a stale status.
     return { tier: 'free', premium: false, ...base }
   }
@@ -76,11 +76,11 @@ export const deriveEntitlement = ({ status, currentPeriodEnd, cancelAtPeriodEnd 
 }
 
 /**
- * Resolves the EFFECTIVE Premium entitlement for a RealX user id.
+ * Resolves the EFFECTIVE Premium entitlement for a VECTOR user id.
  *
  * effectivePremium = isAdminRole(role) OR validSubscriptionEntitlement
  *
- * ADMIN BYPASS (authorization/product-access — NOT a Stripe subscription):
+ * ADMIN BYPASS (authorization/product-access â€” NOT a Stripe subscription):
  * callers that enforce ACCESS pass the authenticated user's role via
  * options.role; admins resolve to Premium immediately, with `status: null`
  * so no consumer can mistake the result for a real Stripe subscription, and
@@ -94,7 +94,7 @@ export const deriveEntitlement = ({ status, currentPeriodEnd, cancelAtPeriodEnd 
  *      subscriptionService.syncSubscriptionFromStripe),
  *   2. legacy User.billing fallback (documents created before the
  *      Subscription model existed / direct test seeds).
- *   3. neither → Free.
+ *   3. neither â†’ Free.
  *
  * @param {string} userId  Better Auth 24-character user id
  * @param {{ role?: string }} [options]  optional caller role for the admin bypass
@@ -102,7 +102,7 @@ export const deriveEntitlement = ({ status, currentPeriodEnd, cancelAtPeriodEnd 
  *                     currentPeriodEnd: Date|null, cancelAtPeriodEnd: boolean }>}
  */
 export const getUserEntitlement = async (userId, options = {}) => {
-  // ADMIN BYPASS — short-circuits before any database work. Fail-permissive
+  // ADMIN BYPASS â€” short-circuits before any database work. Fail-permissive
   // ONLY for the declared admin roles; every other role falls through to the
   // strict subscription entitlement below (fail closed).
   if (isAdminRole(options?.role)) {
@@ -129,7 +129,7 @@ export const getUserEntitlement = async (userId, options = {}) => {
     })
   }
 
-  // 2. Legacy fallback — the User.billing cache (pre-Subscription data or
+  // 2. Legacy fallback â€” the User.billing cache (pre-Subscription data or
   //    directly seeded documents). Same policy applied to the cached status.
   const user = await findUserById(String(userId))
   const billing = user?.billing
@@ -146,3 +146,4 @@ export const getUserEntitlement = async (userId, options = {}) => {
 }
 
 export default { getUserEntitlement, deriveEntitlement, FREE_ENTITLEMENT }
+

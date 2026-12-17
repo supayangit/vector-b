@@ -1,4 +1,4 @@
-import express from "express";
+﻿import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import helmet from "helmet";
@@ -40,10 +40,10 @@ app.use(corsMiddleware); // CORS must be parsed before Better Auth
 app.use(morgan("dev"));
 app.use(cookieParser());
 
-// 2. Better Auth — MUST come before express.json().
+// 2. Better Auth â€” MUST come before express.json().
 //    better-auth's Node handler reads the raw request body itself;
 //    if express.json() runs first it consumes the stream and auth breaks.
-//    getAuth() is only called once, lazily, on first request — after the API
+//    getAuth() is only called once, lazily, on first request â€” after the API
 //    process has verified PostgreSQL in server.js.
 
 // Auth routes: strict brute-force limiter (10 req / 15 min / IP),
@@ -51,7 +51,7 @@ app.use(cookieParser());
 app.use(/^\/api\/auth\/.*$/, authLimiter);
 
 // TEMPORARY read-only request tap (remove after auth investigation):
-// observes the exact request Better Auth will process. PASSIVE by design —
+// observes the exact request Better Auth will process. PASSIVE by design â€”
 // it never parses, pauses, or consumes the body stream (Better Auth reads
 // the raw stream itself); it only listens to 'data'/'end' events.
 app.use(/^\/api\/auth\/.*$/, authRequestDiagnostics);
@@ -65,7 +65,7 @@ app.all(/^\/api\/auth\/.*$/, (req, res, next) => toNodeHandler(getAuth())(req, r
 // 3. Body parser for everything else, mounted AFTER the auth handler.
 //    EXCEPTION: Stripe webhooks need the RAW request body for signature
 //    verification, so /api/billing/webhook is parsed with express.raw()
-//    HERE — before express.json() can consume the stream (the same
+//    HERE â€” before express.json() can consume the stream (the same
 //    early-parse pattern as the Better Auth handler above). The webhook
 //    route itself lives in routes/billingRoutes.js.
 app.use(/^\/api\/billing\/webhook\/?$/, express.raw({ type: 'application/json', limit: '1mb' }));
@@ -89,11 +89,11 @@ app.use("/api", apiLimiter, noCacheMiddleware);
 
 // 5. Static file serving for local HLS streams/posters (Milestone 2).
 //    Phase 3 Milestone 4: premium videos' HLS streams (.m3u8/.ts under
-//    /uploads/hls) are gated BEFORE static serving by the HLS access guard —
+//    /uploads/hls) are gated BEFORE static serving by the HLS access guard â€”
 //    a valid signed per-video token (issued by GET /api/videos/:id/token)
 //    is required; free videos and non-HLS assets (posters under
 //    /uploads/posters) pass straight through. In production this staging
-//    directory gets synced to S3/CDN instead — this route just keeps local
+//    directory gets synced to S3/CDN instead â€” this route just keeps local
 //    dev/self-host working without one.
 app.use('/uploads/hls', hlsAccessGuard);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -101,7 +101,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 // 6. Health check for load balancers / platform probes (NOT rate-limited).
 //    Reports critical dependency status without blocking startup: PostgreSQL
 //    being down flips the endpoint to 503, while a Redis blip is only
-//    reported — uploads already fail bounded via the enqueue timeout, so a
+//    reported â€” uploads already fail bounded via the enqueue timeout, so a
 //    Redis outage should not make the platform restart the API. The first
 //    call lazily creates the queue's producer connection; later calls
 //    reuse it.
@@ -130,14 +130,14 @@ app.get("/health", async (req, res) => {
   });
 });
 
-// 7. RealX routes
+// 7. VECTOR routes
 app.use("/api", routes);
 
 // 8. Health/test route
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    message: "Welcome to the RealX API",
+    message: "Welcome to the VECTOR API",
   });
 });
 
@@ -146,3 +146,4 @@ app.use(notFoundMiddleware);
 app.use(errorHandlerMiddleware);
 
 export default app;
+

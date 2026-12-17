@@ -1,7 +1,7 @@
-// Admin storage cleanup pipelines (worker-side).
+﻿// Admin storage cleanup pipelines (worker-side).
 //
 // Consumed ONLY by workers/videoCleanupWorker.js. Progress is published via
-// job.updateProgress({ stage, progress, message, current, total, videoId }) —
+// job.updateProgress({ stage, progress, message, current, total, videoId }) â€”
 // structured objects, picked up by the API through
 // queues/videoCleanupEvents.js and services/admin/video/cleanupProgressStream.js.
 //
@@ -9,7 +9,7 @@
 // - Local paths are ALWAYS derived server-side from the validated videoId and
 //   re-validated against the uploads roots before deletion (removePathSafe).
 //   Client strings never become paths.
-// - Cloud deletion is scoped to `videos/<videoId>/` only — never the bucket.
+// - Cloud deletion is scoped to `videos/<videoId>/` only â€” never the bucket.
 // - The PostgreSQL row is deleted LAST: a missing row on a re-run
 //   therefore means "storage already cleaned" (crash-safe idempotency).
 // - Missing local/cloud resources count as SUCCESS (already clean).
@@ -38,14 +38,14 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 // Same staging roots the pipeline writes to (cloudSyncService.js layout):
-// For HLS/Posters: src/services/admin/video -> ../../.. (4 ups) -> realx-server -> uploads/<dir>
+// For HLS/Posters: src/services/admin/video -> ../../.. (4 ups) -> VECTOR-server -> uploads/<dir>
 // For Raw: imported directly from uploadMiddleware.js which also computes it correctly
 const HLS_ROOT_DIR = path.join(__dirname, '..', '..', '..', '..', 'uploads', 'hls')
 const POSTERS_ROOT_DIR = path.join(__dirname, '..', '..', '..', '..', 'uploads', 'posters')
 
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/
 
-// FFmpeg/S3 error strings can embed absolute server filesystem paths —
+// FFmpeg/S3 error strings can embed absolute server filesystem paths â€”
 // never forward those to the client or persist them verbatim.
 export const sanitizeCleanupError = (message) =>
 	String(message || '')
@@ -195,7 +195,7 @@ const findOrphanedVideoIds = async (allUploadVideoIds) => {
 }
 
 /**
- * For debugging — lists all directories in an upload folder (if it exists).
+ * For debugging â€” lists all directories in an upload folder (if it exists).
  */
 const debugListUploadDir = (dirPath, label) => {
 	if (!fs.existsSync(dirPath)) {
@@ -318,7 +318,7 @@ const cleanOrphanedFiles = async (videoId, job, progress) => {
 
 /**
  * True when the video's processing pipeline still has a LIVE BullMQ job
- * (waiting/delayed/active). Such videos are still retryable — their raw file
+ * (waiting/delayed/active). Such videos are still retryable â€” their raw file
  * must NEVER be cleaned, even though status is 'failed' (a retry attempt
  * needs the source file). Jobs with exhausted attempts sit in state 'failed'
  * (or are gone after retention) and are NOT live.
@@ -339,9 +339,9 @@ export const hasLiveProcessingJob = async (video) => {
 }
 
 /**
- * delete-video-storage — full purge of ONE video.
- * Stages: inspecting → local_raw → local_hls → local_posters → cloud →
- * database → completed. Any storage-step failure skips the database step,
+ * delete-video-storage â€” full purge of ONE video.
+ * Stages: inspecting â†’ local_raw â†’ local_hls â†’ local_posters â†’ cloud â†’
+ * database â†’ completed. Any storage-step failure skips the database step,
  * marks the document purge_failed, and throws so BullMQ retries the
  * (idempotent) pipeline.
  */
@@ -354,14 +354,14 @@ export const runDeleteVideoStorage = async (job) => {
 	await reportProgress(job, {
 		stage: 'inspecting',
 		progress: 2,
-		message: 'Inspecting video record…',
+		message: 'Inspecting video recordâ€¦',
 		videoId,
 	})
 
 	const video = await getVideoById(videoId)
 	if (!video) {
 		// The document is deleted LAST, so "no document" on a re-run means a
-		// previous attempt already finished the purge. Report success — never
+		// previous attempt already finished the purge. Report success â€” never
 		// re-delete anything or fail the retried job.
 		await reportProgress(job, {
 			stage: 'completed',
@@ -383,7 +383,7 @@ export const runDeleteVideoStorage = async (job) => {
 		// was requested while the pipeline is live. Fail so BullMQ retries;
 		// the message tells the admin exactly what to do.
 		throw new Error(
-			'Video is currently processing — deletion was blocked to protect the live pipeline. Wait for processing to finish or fail, then retry.'
+			'Video is currently processing â€” deletion was blocked to protect the live pipeline. Wait for processing to finish or fail, then retry.'
 		)
 	}
 
@@ -409,7 +409,7 @@ export const runDeleteVideoStorage = async (job) => {
 		}
 	}
 
-	// Stages 1-3: local resources (independent of each other — one failure
+	// Stages 1-3: local resources (independent of each other â€” one failure
 	// must not stop the others).
 	steps.raw = rawPath
 		? await runStep('raw file', async () => {
@@ -453,8 +453,8 @@ export const runDeleteVideoStorage = async (job) => {
 	})
 
 	// Stage 4: cloud objects under videos/<videoId>/ (paginated list + batched
-	// delete with object-level progress 30→85). Skipped (NOT failed) when this
-	// deployment has no cloud config — dev behaves identically to prod except
+	// delete with object-level progress 30â†’85). Skipped (NOT failed) when this
+	// deployment has no cloud config â€” dev behaves identically to prod except
 	// for that all-or-nothing configuration.
 	if (isS3Configured()) {
 		steps.cloud = await runStep('cloud objects', async () => {
@@ -496,12 +496,12 @@ export const runDeleteVideoStorage = async (job) => {
 		videoId,
 	})
 
-	// Stage 5: the database record — ONLY when every storage step succeeded.
+	// Stage 5: the database record â€” ONLY when every storage step succeeded.
 	if (failures.length === 0) {
 		await reportProgress(job, {
 			stage: 'database',
 			progress: 92,
-			message: 'Deleting database record…',
+			message: 'Deleting database recordâ€¦',
 			videoId,
 		})
 		steps.database = await runStep('database record', async () => {
@@ -589,17 +589,17 @@ const markPurgeFailed = async (videoId, steps, failures) => {
 }
 
 /**
- * cleanup-failed-video — sweeps failed videos' local raw/staging files.
+ * cleanup-failed-video â€” sweeps failed videos' local raw/staging files.
  *
  * Eligibility rule (deliberately stricter than `status === 'failed'`):
  *   A failed video is eligible ONLY when its processing pipeline has NO live
  *   BullMQ job (waiting/delayed/active). A live job means BullMQ still plans
- *   a retry attempt that needs the source file — those videos are counted as
+ *   a retry attempt that needs the source file â€” those videos are counted as
  *   `skippedRetryable` and left untouched. (staleProcessingRecovery only ever
  *   re-enqueues videos with status 'processing', so it can never conflict.)
  *
  * Per-video partial failures are PERSISTED (storageCleanupStatus 'partial')
- * and reported in the job's returnvalue summary — the sweep itself does not
+ * and reported in the job's returnvalue summary â€” the sweep itself does not
  * throw for them, so one bad video cannot hide the results of the rest or
  * trigger a full re-run. Hard errors (DB/queue failures) propagate and fail
  * the job for BullMQ retry as usual.
@@ -614,7 +614,7 @@ export const runCleanupFailedVideos = async (job) => {
 	debugListUploadDir(POSTERS_ROOT_DIR, 'POSTERS')
 	debugListUploadDir(RAW_UPLOAD_DIR, 'RAW')
 	
-	await reportProgress(job, { stage: 'finding', progress: 1, message: 'Finding failed videos…' })
+	await reportProgress(job, { stage: 'finding', progress: 1, message: 'Finding failed videosâ€¦' })
 
 	console.log('[videoCleanupService] runCleanupFailedVideos START - querying for status=failed')
 	const failedVideos = await listVideosForCleanup({ status: 'failed' })
@@ -640,7 +640,7 @@ export const runCleanupFailedVideos = async (job) => {
 		current: 0,
 		total: eligible.length,
 		message: eligible.length
-			? `Cleaning storage for failed videos (0 of ${eligible.length})…`
+			? `Cleaning storage for failed videos (0 of ${eligible.length})â€¦`
 			: 'No failed video files need cleaning',
 	})
 
@@ -693,7 +693,7 @@ export const runCleanupFailedVideos = async (job) => {
 		})
 
 		// Cloud objects are deleted only when they are confirmed to belong to
-		// THIS failed video — the validated `videos/<videoId>/` prefix is
+		// THIS failed video â€” the validated `videos/<videoId>/` prefix is
 		// exactly that guarantee. Usually nothing is there (sync never ran).
 		const cloud = cloudConfigured
 			? await step('cloud objects', async () => {
@@ -706,7 +706,7 @@ export const runCleanupFailedVideos = async (job) => {
 								),
 								current,
 								total,
-								message: `Cleaning "${title}" — ${message}`,
+								message: `Cleaning "${title}" â€” ${message}`,
 								videoId,
 							}),
 					})
@@ -741,7 +741,7 @@ export const runCleanupFailedVideos = async (job) => {
 			failures.push({ videoId, title, error: videoFailures.join('; ') })
 		}
 
-		// The document is KEPT with status 'failed' — these fields are the
+		// The document is KEPT with status 'failed' â€” these fields are the
 		// audit trail and the idempotency marker for any future re-run.
 		try {
 			await updateVideoStorageCleanup(videoId, { status: ok ? 'cleaned' : 'partial', at: new Date(), error: ok ? '' : videoFailures.join('; ').slice(0, 300), summary: counts })
@@ -788,7 +788,7 @@ export const runCleanupFailedVideos = async (job) => {
 	await reportProgress(job, {
 		stage: 'finding_orphans',
 		progress: 87,
-		message: 'Scanning for orphaned files…',
+		message: 'Scanning for orphaned filesâ€¦',
 	})
 
 	let orphansCleaned = 0
@@ -806,7 +806,7 @@ export const runCleanupFailedVideos = async (job) => {
 			await reportProgress(job, {
 				stage: 'cleaning_orphans',
 				progress: 88,
-				message: `Found ${orphanedIds.length} orphaned video file(s) — cleaning…`,
+				message: `Found ${orphanedIds.length} orphaned video file(s) â€” cleaningâ€¦`,
 				total: orphanedIds.length,
 			})
 
@@ -862,7 +862,7 @@ export const runCleanupFailedVideos = async (job) => {
 	await reportProgress(job, {
 		stage: 'verifying',
 		progress: 93,
-		message: 'Verifying cleanup results…',
+		message: 'Verifying cleanup resultsâ€¦',
 	})
 	let verified = 0
 	const verificationIssues = []
@@ -880,7 +880,7 @@ export const runCleanupFailedVideos = async (job) => {
 			verificationIssues.push({
 				videoId,
 				title: video.title || '',
-				error: `still present after cleanup — ${leftovers.join(', ')}`,
+				error: `still present after cleanup â€” ${leftovers.join(', ')}`,
 			})
 		}
 	}
@@ -910,7 +910,7 @@ export const runCleanupFailedVideos = async (job) => {
 	})
 
 	// Partial per-video failures are reported inside the summary (the UI
-	// renders them verbatim and PostgreSQL carries the per-video audit state) —
+	// renders them verbatim and PostgreSQL carries the per-video audit state) â€”
 	// the sweep "succeeded at sweeping". Hard errors above already threw and
 	// will be retried by BullMQ.
 	return summary
@@ -931,3 +931,4 @@ export default {
 	resolveLocalRawPath,
 	sanitizeCleanupError,
 }
+

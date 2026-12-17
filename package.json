@@ -1,8 +1,8 @@
 {
-  "name": "realx-server",
+  "name": "VECTOR-server",
   "version": "1.0.0",
   "packageManager": "pnpm@11.15.1",
-  "description": "RealX Server - Video Streaming Backend",
+  "description": "VECTOR Server - Video Streaming Backend",
   "main": "src/server.js",
   "type": "module",
   "imports": {
@@ -48,3 +48,4 @@
     "stripe": "^22.6.1"
   }
 }
+

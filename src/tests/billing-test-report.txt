@@ -1,0 +1,35 @@
+
+--- Phase A: webhook contract (no DB) ---
+  ok — missing stripe-signature header → 400
+  ok — garbage signature → 400
+  ok — signed unhandled event → 200 acked
+  ok — checkout without session → rejected
+  ok — portal without session → rejected
+Phase A passed
+
+--- Phase B: signed webhook → User.billing state machine (DB required) ---
+  ok — checkout without session → 401
+  ok — portal without session → 401
+  ok — checkout.session.completed → 200 acked
+  ok — user upgraded
+  ok — stripeSubscriptionId linked
+  ok — subscriptionStatus = active (fallback when Stripe retrieve is unavailable)
+  ok — duplicate checkout event → 200 acked as duplicate
+  ok — duplicate delivery did not create a second Subscription row
+  ok — duplicate delivery is idempotent
+  ok — subscription.updated (past_due) → 200 acked
+  ok — status synced
+  ok — past_due keeps Premium (grace period)
+  ok — currentPeriodEnd hydrated from the subscription payload
+  ok — subscription.updated (canceled) → 200 acked
+  ok — downgrade applied
+  ok — subscriptionStatus = canceled
+  ok — subscription.updated (active) → 200 acked
+  ok — reactivated to Premium
+  ok — subscription.deleted → 200 acked
+  ok — deleted subscription downgraded to Free
+  ok — tier = free after deletion
+  ok — unlinked subscription event → 200 acked (no retry storm)
+Phase B passed
+
+All billing tests passed

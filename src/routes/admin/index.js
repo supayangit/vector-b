@@ -11,6 +11,7 @@ import commentsRoutes from './comments.routes.js'
 import analyticsRoutes from './analytics.routes.js'
 import diagnosticsRoutes from './diagnostics.routes.js'
 import appearanceRoutes from './appearance.routes.js'
+import postsRoutes from './posts.routes.js'
 import verifyAdmin from '../../middlewares/verifyAdmin.js'
 
 const router = express.Router()
@@ -28,5 +29,6 @@ router.use('/comments', commentsRoutes)
 router.use('/analytics', analyticsRoutes)
 router.use('/diagnostics', diagnosticsRoutes)
 router.use('/appearance', appearanceRoutes)
+router.use('/', postsRoutes)
 
 export default router

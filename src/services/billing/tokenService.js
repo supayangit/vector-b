@@ -1,4 +1,4 @@
-// HLS access-token service (Phase 3 — Milestone 4, Part 2).
+﻿// HLS access-token service (Phase 3 â€” Milestone 4, Part 2).
 //
 // Short-lived HS256 JWTs gate premium video streams. The player fetches a
 // token from GET /api/videos/:id/token (auth + tier check) and appends it as
@@ -45,14 +45,14 @@ export const generateHlsToken = (userId, videoId, expiresIn = process.env.HLS_TO
   const secret = getSecret()
   const token = jwt.sign({ sub: String(userId), videoId: String(videoId) }, secret, {
     expiresIn,
-    issuer: 'realx',
+    issuer: 'VECTOR',
   })
   return { token, expiresIn, expiresInSeconds: parseExpiresInSeconds(expiresIn) }
 }
 
 /**
  * Verifies an HLS token (signature + expiry). Returns the decoded payload
- * ({ sub, videoId, iat, exp }) or null for ANY failure — callers treat null
+ * ({ sub, videoId, iat, exp }) or null for ANY failure â€” callers treat null
  * as "deny".
  *
  * @param {string} token
@@ -61,11 +61,11 @@ export const generateHlsToken = (userId, videoId, expiresIn = process.env.HLS_TO
 export const verifyHlsToken = (token) => {
   if (!token || typeof token !== 'string') return null
   try {
-    const payload = jwt.verify(token, getSecret(), { issuer: 'realx' })
+    const payload = jwt.verify(token, getSecret(), { issuer: 'VECTOR' })
     if (!payload?.sub || !payload?.videoId) return null
     return payload
   } catch {
-    // expired, tampered, wrong secret, malformed — all deny
+    // expired, tampered, wrong secret, malformed â€” all deny
     return null
   }
 }
@@ -78,3 +78,4 @@ const parseExpiresInSeconds = (expiresIn) => {
   const unitSeconds = { s: 1, m: 60, h: 3600, d: 86400 }[match[2]]
   return value * unitSeconds
 }
+

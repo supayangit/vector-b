@@ -1,4 +1,4 @@
-import dotenv from 'dotenv'
+﻿import dotenv from 'dotenv'
 
 dotenv.config()
 
@@ -37,29 +37,29 @@ export const REDIS_URL = (process.env.REDIS_URL || '').trim()
 
 /**
  * Parses a positive integer env var with a fallback and a hard clamp.
- * Invalid/unset values never crash the process — they warn and fall back.
+ * Invalid/unset values never crash the process â€” they warn and fall back.
  */
 const boundedInt = (name, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER } = {}) => {
 	const raw = process.env[name]
 	const parsed = Number.parseInt(raw ?? '', 10)
 	if (raw === undefined || raw === '' || !Number.isFinite(parsed)) {
 		if (raw !== undefined && raw !== '') {
-			console.warn(`[env] ${name}="${raw}" is not a valid integer — using default ${fallback}`)
+			console.warn(`[env] ${name}="${raw}" is not a valid integer â€” using default ${fallback}`)
 		}
 		return fallback
 	}
 	if (parsed < min) {
-		console.warn(`[env] ${name}=${parsed} is below the minimum of ${min} — clamping to ${min}`)
+		console.warn(`[env] ${name}=${parsed} is below the minimum of ${min} â€” clamping to ${min}`)
 		return min
 	}
 	if (parsed > max) {
-		console.warn(`[env] ${name}=${parsed} exceeds the maximum of ${max} — clamping to ${max}`)
+		console.warn(`[env] ${name}=${parsed} exceeds the maximum of ${max} â€” clamping to ${max}`)
 		return max
 	}
 	return parsed
 }
 /**
- * Parses a bounded float env var with a fallback and a hard clamp — the
+ * Parses a bounded float env var with a fallback and a hard clamp â€” the
  * floating-point counterpart of boundedInt. Invalid/unset values never crash
  * the process; they warn and fall back. Used by the Phase 3 recommendation
  * scoring weights (all of which live on 0..1 scales).
@@ -69,16 +69,16 @@ const boundedFloat = (name, fallback, { min = 0, max = 1 } = {}) => {
 	const parsed = Number.parseFloat(raw)
 	if (raw === undefined || raw === '' || !Number.isFinite(parsed)) {
 		if (raw !== undefined && raw !== '') {
-			console.warn(`[env] ${name}="${raw}" is not a valid number — using default ${fallback}`)
+			console.warn(`[env] ${name}="${raw}" is not a valid number â€” using default ${fallback}`)
 		}
 		return fallback
 	}
 	if (parsed < min) {
-		console.warn(`[env] ${name}=${parsed} is below the minimum of ${min} — clamping to ${min}`)
+		console.warn(`[env] ${name}=${parsed} is below the minimum of ${min} â€” clamping to ${min}`)
 		return min
 	}
 	if (parsed > max) {
-		console.warn(`[env] ${name}=${parsed} exceeds the maximum of ${max} — clamping to ${max}`)
+		console.warn(`[env] ${name}=${parsed} exceeds the maximum of ${max} â€” clamping to ${max}`)
 		return max
 	}
 	return parsed
@@ -116,8 +116,8 @@ export const STALE_PROCESSING_SWEEP_INTERVAL_MS = boundedInt('STALE_PROCESSING_S
 
 // Recommendation feed cache TTL (Milestone 2): how long a personalized
 // recommendation snapshot (e.g. a user's home feed) stays hot in Redis under
-// the realx:rec:* namespace before it is recomputed from PostgreSQL. Applies
-// ONLY to the recommendation cache — BullMQ keys/connections are unaffected.
+// the VECTOR:rec:* namespace before it is recomputed from PostgreSQL. Applies
+// ONLY to the recommendation cache â€” BullMQ keys/connections are unaffected.
 // Clamped to 1s..24h so a misconfiguration can neither thrash Redis nor pin
 // stale feeds forever; invalid values warn and fall back to the default.
 export const RECOMMENDATION_CACHE_TTL_SECONDS = boundedInt('RECOMMENDATION_CACHE_TTL_SECONDS', 300, {
@@ -126,9 +126,9 @@ export const RECOMMENDATION_CACHE_TTL_SECONDS = boundedInt('RECOMMENDATION_CACHE
 })
 
 // ---------------------------------------------------------------------------
-// Recommendation scoring weights (Milestone 2 — Phase 3).
+// Recommendation scoring weights (Milestone 2 â€” Phase 3).
 //
-// Tuning parameters for the deterministic scoring heuristic — NOT empirically
+// Tuning parameters for the deterministic scoring heuristic â€” NOT empirically
 // validated ML weights. Each component score is normalized to 0..1 before
 // weighting, so a weight is the component's max possible contribution to the
 // final score. scoringConfig.js normalizes the positive weights when their
@@ -143,7 +143,7 @@ export const RECOMMENDATION_WEIGHT_RECENCY = boundedFloat('RECOMMENDATION_WEIGHT
 // candidate (category match + tag overlap). Never applied on the home surface.
 export const RECOMMENDATION_WEIGHT_CONTEXT = boundedFloat('RECOMMENDATION_WEIGHT_CONTEXT', 0.15)
 // Multiplier on the 0..1 negative-preference penalty (a disliked candidate
-// scores 0 penalty-free contribution minus this full weight → sinks to last).
+// scores 0 penalty-free contribution minus this full weight â†’ sinks to last).
 export const RECOMMENDATION_WEIGHT_NEGATIVE = boundedFloat('RECOMMENDATION_WEIGHT_NEGATIVE', 1)
 
 // Candidate-freshness decay: RecencyScore = 0.5^(ageDays / HALF_LIFE_DAYS).
@@ -155,7 +155,7 @@ export const RECOMMENDATION_RECENCY_HALF_LIFE_DAYS = boundedFloat('RECOMMENDATIO
 
 // User-interest freshness: WatchHistory.watchedAt decays with this half-life
 // when building affinity weights (a watch 14 days ago counts half as much as
-// one today by default). This is the ONLY place watchedAt decay happens —
+// one today by default). This is the ONLY place watchedAt decay happens â€”
 // candidate recency above is a separate signal (video age, not watch age).
 export const RECOMMENDATION_AFFINITY_HALF_LIFE_DAYS = boundedFloat('RECOMMENDATION_AFFINITY_HALF_LIFE_DAYS', 14, {
 	min: 0.5,
@@ -181,7 +181,7 @@ export const RECOMMENDATION_POPULARITY_COMMENTS_WEIGHT = boundedFloat('RECOMMEND
 // for narrower catalogs.
 export const RECOMMENDATION_MAX_PER_CATEGORY = boundedInt('RECOMMENDATION_MAX_PER_CATEGORY', 5, { min: 1, max: 50 })
 
-// Telemetry retention (Phase 3 — Milestone 3): age at which a playback
+// Telemetry retention (Phase 3 â€” Milestone 3): age at which a playback
 // telemetry session document expires via the TTL index on `lastActivityAt`.
 // Keeps the collection bounded with no archival job or event log.
 export const TELEMETRY_RETENTION_DAYS = boundedInt('TELEMETRY_RETENTION_DAYS', 90, {
@@ -235,3 +235,4 @@ export const env = {
 }
 
 export default env
+

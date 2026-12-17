@@ -1,0 +1,43 @@
+
+--- Phase A: pure rail ranking (no DB) ---
+  ok — affinity-weighted category ranks FIRST despite low usageCount/high slug
+  ok — fallback category fills the next slot
+  ok — no categories lost or duplicated
+  ok — equal affinity → usageCount DESC tie-break
+  ok — equal affinity+usage → slug ASC tie-break
+  ok — null affinity → deterministic fallback (usageCount desc, slug asc)
+  ok — cap → at most 18 categories
+  ok — affinity category first within the cap
+  ok — no duplicate categories in the cap
+  ok — zero-weight affinity does not outrank fallback
+  ok — limit=1 → only the strongest affinity category
+Phase A passed
+
+--- Phase B: category rail end-to-end (DB required) ---
+  ok — guest (cache invalidated) → DB fallback MISS + not personalized
+  ok — sticky category (priorityIndex 50) ranks FIRST in the guest rail
+  ok — guest → capped at 18 (26 actives available)
+  ok — inactive category excluded from the guest rail
+  ok — guest filler order = deterministic fallback (usageCount desc, slug asc)
+  ok — guest ordering is stable across calls
+  ok — worker rail published to the shared guest key
+  ok — worker-published guest rail → O(1) cache HIT
+  ok — HIT preserves the worker ordering exactly (sticky first)
+  ok — guest rail invalidation removed the published key
+  ok — after invalidation → fresh DB fallback MISS
+  ok — user with affinity → personalized=true
+  ok — recently-watched category (lowest usage/highest slug) ranks FIRST via affinity
+  ok — personalized rail capped at 18
+  ok — inactive category excluded from the personalized rail
+  ok — no duplicate categories in the personalized rail
+  ok — watched category appears exactly once
+  ok — user without history → not personalized (cold start)
+  ok — cold-start rail still filled to 18
+  ok — cold-start ordering is pure fallback (watched category ranks last, not first)
+  ok — user B never receives user A's affinity ordering (no cross-user cache leakage)
+  ok — admin pinning persisted (isSticky=true echoed)
+  ok — admin-pinned category ranks FIRST in the guest rail immediately after pinning
+  ok — client limit=500 → server clamps to 18
+Phase B passed
+
+All category rail tests passed

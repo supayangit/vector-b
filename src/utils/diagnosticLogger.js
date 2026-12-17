@@ -1,4 +1,4 @@
-import os from 'node:os'
+﻿import os from 'node:os'
 import path from 'node:path'
 import { sanitizeSensitiveOutput } from './sanitizeSensitiveOutput.js'
 
@@ -67,10 +67,10 @@ export const logResource = (component, extra = {}) => {
 }
 
 const getFfmpegRegistry = () => {
-	if (!globalThis.__realxFfmpegRegistry) {
-		globalThis.__realxFfmpegRegistry = new Map()
+	if (!globalThis.__VECTORFfmpegRegistry) {
+		globalThis.__VECTORFfmpegRegistry = new Map()
 	}
-	return globalThis.__realxFfmpegRegistry
+	return globalThis.__VECTORFfmpegRegistry
 }
 
 export const registerFfmpegProcess = ({ pid, parentPid, purpose, videoId, jobId, startedAt = Date.now(), cmdLine = null }) => {
@@ -276,3 +276,4 @@ export const sampleFfmpegResources = async (extra = {}) => {
 		)
 	}
 }
+

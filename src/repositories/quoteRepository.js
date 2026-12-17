@@ -29,7 +29,8 @@ const QUOTE_SELECT = `
     q.checked_by,
     q.status,
     q.is_lead,
-    q.published_at
+    q.published_at,
+    linked_video.video
   FROM quotes q
   JOIN speakers s ON s.id = q.speaker_id
   JOIN categories c ON c.id = q.category_id
@@ -51,6 +52,13 @@ const QUOTE_SELECT = `
     SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
     FROM images i WHERE i.id = q.card_image_id
   ) card_image ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT json_build_object('id', v.id, 'slug', v.slug, 'title', v.title, 'status', v.status,
+      'duration', v.duration, 'thumbnailUrl', v.thumbnail_url, 'hlsMasterUrl', v.hls_master_url) AS video
+    FROM videos v
+    WHERE v.quote_id = q.id AND q.status = 'published' AND v.status IN ('ready','published')
+    LIMIT 1
+  ) linked_video ON TRUE
 `
 
 const FILTERS = `

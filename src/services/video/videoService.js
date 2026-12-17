@@ -3,7 +3,7 @@
 // - getVideoById
 // - getFeaturedVideos
 
-import { getVideoById as getPgVideoById, listFeaturedVideos as listPgFeaturedVideos, incrementPublishedViewCount } from '../../repositories/videoRepository.js'
+import { getPublicVideoById as getPgVideoById, listFeaturedVideos as listPgFeaturedVideos, incrementPublishedViewCount } from '../../repositories/videoRepository.js'
 import { isValidId } from '../../utils/id.js'
 import { getHomeFeedVideos } from "./homeFeedService.js";
 import { getTrendingFeedVideos } from "./trendingFeedService.js";

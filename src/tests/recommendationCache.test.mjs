@@ -1,12 +1,12 @@
-// Milestone 2 Phase 1 verification: recommendation cache foundation.
+﻿// Milestone 2 Phase 1 verification: recommendation cache foundation.
 //
 // Lightweight standalone script following the src/tests/*.test.mjs convention.
-// Run from realx-server/:
+// Run from VECTOR-server/:
 //   node src/tests/recommendationCache.test.mjs
 //
 // Requires a reachable Redis at REDIS_URL (the local dev default is
 // redis://localhost:6379). Deliberately standalone: NOT registered in
-// run-all.mjs — Phase 1 keeps its modifications to the cache/config files.
+// run-all.mjs â€” Phase 1 keeps its modifications to the cache/config files.
 //
 // Covers: set/get roundtrip, TTL application, cache misses, corrupt-JSON
 // handling, namespace isolation from BullMQ keys, user invalidation, and
@@ -118,7 +118,7 @@ const testCorruptJson = async () => {
 		const parsed = await getJSON(key)
 		assert(parsed === null, `getJSON should treat malformed JSON as a cache miss (got ${JSON.stringify(parsed)})`)
 		assert(await exists(key) === false, 'the corrupt entry should be cleaned up on read')
-		console.log('corrupt JSON passed (malformed payload → cache miss, entry removed, process alive)')
+		console.log('corrupt JSON passed (malformed payload â†’ cache miss, entry removed, process alive)')
 	} finally {
 		await del(key)
 	}
@@ -128,7 +128,7 @@ const testNamespaceGuard = async () => {
 	// Keys produced by the builder share the prefix and version segment.
 	const homeKey = buildUserFeedKey('68d111111111111111111111', FEED_SURFACES.HOME)
 	assert(homeKey === `${RECOMMENDATION_KEY_PREFIX}v${RECOMMENDATION_CACHE_VERSION}:feed:user:68d111111111111111111111:home`, `unexpected home key: ${homeKey}`)
-	assert(homeKey.startsWith(RECOMMENDATION_KEY_PREFIX), 'feed keys must start with the realx:rec: prefix')
+	assert(homeKey.startsWith(RECOMMENDATION_KEY_PREFIX), 'feed keys must start with the VECTOR:rec: prefix')
 	assert(!homeKey.startsWith('bull:'), 'recommendation keys must never collide with BullMQ keys')
 
 	const watchNextKey = buildUserFeedKey('68d111111111111111111111', FEED_SURFACES.WATCH_NEXT, '68e222222222222222222222')
@@ -158,7 +158,7 @@ const testNamespaceGuard = async () => {
 	// The namespace guard refuses BullMQ keyspace writes/reads outright.
 	assert(await set('bull:video-processing-queue:1', 'poison') === false, 'set must refuse keys outside the recommendation namespace')
 	assert(await get('bull:video-processing-queue:1') === null, 'get must refuse keys outside the recommendation namespace')
-	console.log('namespace guard passed (realx:rec: isolation from bull:* enforced)')
+	console.log('namespace guard passed (VECTOR:rec: isolation from bull:* enforced)')
 }
 
 const testInvalidation = async () => {
@@ -234,7 +234,7 @@ const run = async () => {
 		const pong = await client.ping()
 		assert(pong === 'PONG', `unexpected ping reply: ${pong}`)
 	} catch (error) {
-		console.error(`Redis is not reachable at REDIS_URL — the cache verification cannot run. (${error.message})`)
+		console.error(`Redis is not reachable at REDIS_URL â€” the cache verification cannot run. (${error.message})`)
 		process.exit(1)
 	}
 
@@ -254,3 +254,4 @@ run().catch((error) => {
 	console.error('Recommendation cache tests failed:', error)
 	closeRecommendationCache().finally(() => process.exit(1))
 })
+

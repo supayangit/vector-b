@@ -1,8 +1,8 @@
-// Stripe service layer (Phase 3 — Milestone 4).
+﻿// Stripe service layer (Phase 3 â€” Milestone 4).
 //
 // Tier-based subscription engine (Free vs Premium). The client is created
-// lazily and cached: the server must boot — and every non-billing route must
-// keep working — even when STRIPE_SECRET_KEY is not configured, so billing
+// lazily and cached: the server must boot â€” and every non-billing route must
+// keep working â€” even when STRIPE_SECRET_KEY is not configured, so billing
 // calls fail fast with a StripeConfigError (mapped to HTTP 503 by the
 // controller) instead of crashing the process at import time.
 
@@ -54,7 +54,7 @@ const resolveOrigin = () => {
 }
 
 /**
- * Finds or creates the Stripe Customer for a RealX user.
+ * Finds or creates the Stripe Customer for a VECTOR user.
  *
  * Deterministic association (Phase: Stripe customer association):
  *   - the local user document caches billing.stripeCustomerId, so an existing
@@ -62,7 +62,7 @@ const resolveOrigin = () => {
  *     customer falls through to creation),
  *   - a fresh customer is created with metadata.userId so EVERY later
  *     customer.subscription.* / invoice.* webhook can attribute itself back
- *     to the RealX user without trusting email matches.
+ *     to the VECTOR user without trusting email matches.
  *
  * The local cache is updated on creation, so exactly one customer maps to one
  * user going forward. Callers must catch StripeConfigError (503) and Stripe
@@ -87,16 +87,16 @@ export const ensureStripeCustomer = async (userId, userEmail, userName) => {
 
   const stripe = getStripe()
 
-  // 1. Local cache → verify the customer still exists in Stripe.
+  // 1. Local cache â†’ verify the customer still exists in Stripe.
   const user = await findUserById(userId)
   const cachedCustomerId = user?.billing?.stripeCustomerId
   if (cachedCustomerId) {
     try {
       const existing = await stripe.customers.retrieve(cachedCustomerId)
       if (existing && !existing.deleted) return existing
-      console.warn(`[BILLING] cached customer ${cachedCustomerId} was deleted in Stripe — recreating`)
+      console.warn(`[BILLING] cached customer ${cachedCustomerId} was deleted in Stripe â€” recreating`)
     } catch (error) {
-      console.warn(`[BILLING] cached customer ${cachedCustomerId} not found (${error?.message}) — recreating`)
+      console.warn(`[BILLING] cached customer ${cachedCustomerId} not found (${error?.message}) â€” recreating`)
     }
   }
 
@@ -118,9 +118,9 @@ export const ensureStripeCustomer = async (userId, userEmail, userName) => {
  * Creates a Stripe Checkout session for the Premium subscription.
  *
  * `userId` is embedded TWICE on purpose:
- *   - `client_reference_id` — the canonical, documented field for linking a
+ *   - `client_reference_id` â€” the canonical, documented field for linking a
  *     checkout to an internal user,
- *   - `metadata.userId` + `subscription_data.metadata.userId` — the
+ *   - `metadata.userId` + `subscription_data.metadata.userId` â€” the
  *     subscription itself carries the userId so later
  *     customer.subscription.* webhooks can attribute updates even when the
  *     checkout session is long gone.
@@ -145,9 +145,9 @@ export const createCheckoutSession = async (userId, userEmail, priceId, userName
   const origin = resolveOrigin()
   const stripe = getStripe()
 
-  // Persistent customer association (reused across checkouts — see
+  // Persistent customer association (reused across checkouts â€” see
   // ensureStripeCustomer). metadata.userId keeps later subscription/invoice
-  // webhooks attributable to the RealX user.
+  // webhooks attributable to the VECTOR user.
   const customer = await ensureStripeCustomer(userId, userEmail, userName)
 
   console.log(`[BILLING] checkout_created userId=${userId} customerId=${customer.id}`)
@@ -189,7 +189,7 @@ export const createPortalSession = async (customerId) => {
 
 /**
  * Retrieves a subscription directly from Stripe (used by the webhook handler
- * to hydrate current_period_end after checkout). Callers must catch — a
+ * to hydrate current_period_end after checkout). Callers must catch â€” a
  * transient Stripe failure must not fail the whole webhook.
  *
  * @param {string} subscriptionId  Stripe subscription id (sub_...)
@@ -201,7 +201,7 @@ export const retrieveSubscription = async (subscriptionId) => {
 
 /**
  * Retrieves a Checkout Session from Stripe (used by the success page's
- * verify-session endpoint). Callers handle Stripe errors themselves — a
+ * verify-session endpoint). Callers handle Stripe errors themselves â€” a
  * missing session surfaces as statusCode 404 / code 'resource_missing'; a
  * missing STRIPE_SECRET_KEY as StripeConfigError.
  *
@@ -216,3 +216,4 @@ export const retrieveCheckoutSession = async (sessionId) => {
   }
   return getStripe().checkout.sessions.retrieve(sessionId)
 }
+

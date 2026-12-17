@@ -1,7 +1,7 @@
-// Milestone 2 Phase 3 verification: recommendation scoring, ranking & filtering.
+﻿// Milestone 2 Phase 3 verification: recommendation scoring, ranking & filtering.
 //
 // Lightweight standalone script following the src/tests/*.test.mjs convention.
-// Run from realx-server/:
+// Run from VECTOR-server/:
 //   node src/tests/scoringService.test.mjs
 //
 // Requires the configured PostgreSQL database. The fixture and scoring tests
@@ -14,10 +14,10 @@
 // breakdown tables). Safe to re-run at any time.
 //
 // Two verification layers:
-//   1. PURE layer — the scorers, ranking, dedup, diversity and the final
+//   1. PURE layer â€” the scorers, ranking, dedup, diversity and the final
 //      formula are tested with synthetic in-memory candidates and a fixed
 //      clock (determinism contract, no DB involved).
-//   2. WIRED layer — getRecommendations() end-to-end against seeded
+//   2. WIRED layer â€” getRecommendations() end-to-end against seeded
 //      candidates (Phase 2 contract in, ranked results out), cold start,
 //      guest, query boundedness (no per-candidate queries) and the disliked-
 //      video exclusion invariant.
@@ -68,7 +68,7 @@ let SYNTHETIC_USER_ID
 let EMPTY_USER_ID
 const TMP_SLUG_PREFIX = `${fixtures.prefix}-`
 
-// Fixed clock for the PURE layer — same inputs must always produce the same
+// Fixed clock for the PURE layer â€” same inputs must always produce the same
 // scores (determinism contract). The WIRED layer passes its own fixed now too.
 const NOW = new Date('2026-09-06T12:00:00.000Z')
 
@@ -110,9 +110,9 @@ const test = (name, fn) => {
 	try {
 		fn()
 		passed += 1
-		console.log(`  ✓ ${name}`)
+		console.log(`  âœ“ ${name}`)
 	} catch (error) {
-		console.error(`  ✗ ${name}`)
+		console.error(`  âœ— ${name}`)
 		throw error
 	}
 }
@@ -120,9 +120,9 @@ const testAsync = async (name, fn) => {
 	try {
 		await fn()
 		passed += 1
-		console.log(`  ✓ ${name}`)
+		console.log(`  âœ“ ${name}`)
 	} catch (error) {
-		console.error(`  ✗ ${name}`)
+		console.error(`  âœ— ${name}`)
 		throw error
 	}
 }
@@ -166,7 +166,7 @@ const makeCandidate = (overrides = {}) => ({
 })
 
 // ---------------------------------------------------------------------------
-// PURE layer — scorers, formula, ranking (no database, fixed clock)
+// PURE layer â€” scorers, formula, ranking (no database, fixed clock)
 // ---------------------------------------------------------------------------
 const vid = (n) => `0000000000000000000${String(n).padStart(4, '0')}`
 
@@ -193,9 +193,9 @@ const buildCtx = ({ watchEntries = [], watchedVideos = [], negative = [], curren
 	}
 }
 
-section('PURE — component scorers')
+section('PURE â€” component scorers')
 
-// TEST 1 — Category affinity
+// TEST 1 â€” Category affinity
 section('Test 1: Category affinity')
 {
 	const videos = [
@@ -210,14 +210,14 @@ section('Test 1: Category affinity')
 	const techScore = scoreCategory(makeCandidate({ categoryIds: ['cat-tech'] }), ctx)
 	const sportsScore = scoreCategory(makeCandidate({ categoryIds: ['cat-sports'] }), ctx)
 	const otherScore = scoreCategory(makeCandidate({ categoryIds: ['cat-weather'] }), ctx)
-	test('T1: strong Technology interest → category score 1.0', () => approx(techScore, 1, 0.0001, 'tech'))
-	test('T1: 2:1 watch split → secondary category weighted 0.5 (not binary)', () =>
+	test('T1: strong Technology interest â†’ category score 1.0', () => approx(techScore, 1, 0.0001, 'tech'))
+	test('T1: 2:1 watch split â†’ secondary category weighted 0.5 (not binary)', () =>
 		approx(sportsScore, 0.5, 0.0001, 'sports'))
 	test('T1: never-watched category scores 0', () => approx(otherScore, 0, 0.0001, 'other'))
 	test('T1: ordering follows interest strength', () => assert.ok(techScore > sportsScore > otherScore))
 }
 
-// TEST 2 — Tag similarity
+// TEST 2 â€” Tag similarity
 section('Test 2: Tag similarity (affinity-weighted, count-normalized)')
 {
 	const videos = [
@@ -228,7 +228,7 @@ section('Test 2: Tag similarity (affinity-weighted, count-normalized)')
 		watchEntries: [vid(1), vid(2)].map((videoId) => makeWatchEntry({ videoId })),
 		watchedVideos: videos,
 	})
-	// tag-js watched twice, tag-react once (equal engagement/decay) → 1.0 / 0.5.
+	// tag-js watched twice, tag-react once (equal engagement/decay) â†’ 1.0 / 0.5.
 	test('T2: candidate sharing high-affinity tags beats unrelated tags', () => {
 		const good = scoreTags(makeCandidate({ tagIds: ['tag-js', 'tag-react'] }), ctx)
 		const bad = scoreTags(makeCandidate({ tagIds: ['tag-rust', 'tag-golf'] }), ctx)
@@ -237,15 +237,15 @@ section('Test 2: Tag similarity (affinity-weighted, count-normalized)')
 		assert.ok(good > bad)
 	})
 	test('T2: raw shared-tag counting impossible (denominator = candidate tag count)', () => {
-		// One high-affinity tag diluted by an unwatched one → 0.5, never 1.0.
+		// One high-affinity tag diluted by an unwatched one â†’ 0.5, never 1.0.
 		approx(scoreTags(makeCandidate({ tagIds: ['tag-js', 'tag-weather'] }), ctx), 0.5, 0.0001, 'diluted')
 	})
 	test('T2: untagged candidate scores 0', () => approx(scoreTags(makeCandidate({ tagIds: [] }), ctx), 0, 0.0001, 'untagged'))
 }
 
-// TEST 3 — Watch ratio (graded evidence inside affinity — see the
+// TEST 3 â€” Watch ratio (graded evidence inside affinity â€” see the
 // anti-double-counting contract: there is NO separate watch component)
-section('Test 3: Watch ratio → affinity evidence')
+section('Test 3: Watch ratio â†’ affinity evidence')
 {
 	const watchedVideos = [{ _id: vid(1), categoryIds: ['cat-tech'], tagIds: ['tag-js'] }]
 	const high = buildCtx({
@@ -261,7 +261,7 @@ section('Test 3: Watch ratio → affinity evidence')
 		const lowWeight = low.profile.categories.get('cat-tech').weight
 		assert.ok(highWeight > lowWeight * 5, `0.9 (${highWeight}) must dominate 0.05 (${lowWeight})`)
 	})
-	test('T3: same video, same engagement elsewhere → high-ratio user ranks it higher', () => {
+	test('T3: same video, same engagement elsewhere â†’ high-ratio user ranks it higher', () => {
 		// Single-category profiles both normalize to 1, so compare THROUGH the
 		// tag component: high engagement also lifts tag-js the same way. Use a
 		// two-category profile instead to see graded normalized scores.
@@ -282,13 +282,13 @@ section('Test 3: Watch ratio → affinity evidence')
 		assert.ok(highTech > lowTech, `high ${highTech} must exceed low ${lowTech}`)
 		// Graded, not just ordered: 1.0 vs the ratio-weighted share. The low
 		// fixture's watch sits at the 14-day affinity half-life (decay 0.5):
-		// weight = 0.1 × 0.5 = 0.05, normalized by the profile max (0.9).
+		// weight = 0.1 Ã— 0.5 = 0.05, normalized by the profile max (0.9).
 		approx(highTech, 1, 0.0001, 'high-ratio category normalizes to 1')
-		approx(lowTech, (0.1 * 0.5) / 0.9, 0.0001, 'low-ratio category = (0.1×0.5)/0.9')
+		approx(lowTech, (0.1 * 0.5) / 0.9, 0.0001, 'low-ratio category = (0.1Ã—0.5)/0.9')
 	})
 }
 
-// TEST 4 — Completion & engagement edge cases
+// TEST 4 â€” Completion & engagement edge cases
 section('Test 4: Completion handling')
 {
 	test('T4a: completed watch = full engagement despite inconsistent stored progress', () => {
@@ -299,7 +299,7 @@ section('Test 4: Completion handling')
 		})
 		assert.equal(ctx.profile.categories.get('cat-tech').maxEngagement, 1)
 	})
-	test('T4b: guards — over-progress clamps, zero duration falls back, invalid never NaN', () => {
+	test('T4b: guards â€” over-progress clamps, zero duration falls back, invalid never NaN', () => {
 		assert.equal(computeEngagement({ progress: 900, duration: 600 }), 1, 'progress > duration clamps to 1')
 		assert.equal(computeEngagement({ progress: 120, duration: 0 }), 1, '>=60s on unknown duration = full')
 		assert.ok(Math.abs(computeEngagement({ progress: 10, duration: 0 }) - 10 / 60) < 1e-9, 'sub-60s fallback is graded')
@@ -328,7 +328,7 @@ section('Test 4: Completion handling')
 	})
 }
 
-// TEST 5 — Popularity normalization
+// TEST 5 â€” Popularity normalization
 section('Test 5: Popularity normalization (log, pool-relative)')
 {
 	const popularityMaxima = { views: 500000, likes: 800, comments: 60 }
@@ -336,9 +336,9 @@ section('Test 5: Popularity normalization (log, pool-relative)')
 	const small = makeCandidate({ stats: { viewsCount: 500, likesCount: 1, commentsCount: 0 } })
 	const zero = makeCandidate({ stats: {} })
 
-	test('T5: pool max → 1, small video stays tiny — raw counters never dominate', () => {
+	test('T5: pool max â†’ 1, small video stays tiny â€” raw counters never dominate', () => {
 		approx(scorePopularity(viral, { popularityMaxima, config: TEST_CONFIG }), 1, 0.0001, 'viral')
-		// 500/500000 views → log1p(500)/log1p(500000) ≈ 0.358 before the
+		// 500/500000 views â†’ log1p(500)/log1p(500000) â‰ˆ 0.358 before the
 		// likes/comments blend dilutes it further. Assert BOTH the bound and
 		// the smallness: 500000x fewer views cannot score anywhere near 1.
 		const smallScore = scorePopularity(small, { popularityMaxima, config: TEST_CONFIG })
@@ -346,14 +346,14 @@ section('Test 5: Popularity normalization (log, pool-relative)')
 		approx(scorePopularity(zero, { popularityMaxima, config: TEST_CONFIG }), 0, 0.0001, 'zero stats')
 	})
 
-	test('T5: normalizeCounter log curve — order preserved, magnitude compressed', () => {
+	test('T5: normalizeCounter log curve â€” order preserved, magnitude compressed', () => {
 		approx(normalizeCounter(500000, 500000), 1, 1e-9, 'max')
 		approx(normalizeCounter(0, 500000), 0, 1e-9, 'zero')
 		approx(normalizeCounter(499999, 500000), normalizeCounter(500000, 500000), 0.01, 'top compressed')
 		assert.ok(normalizeCounter(100000, 500000) > normalizeCounter(1000, 500000))
 		assert.ok(normalizeCounter(1000, 500000) > normalizeCounter(10, 500000))
 		assert.ok(normalizeCounter(10, 500000) > 0, 'non-zero tail')
-		// Monotone but strongly diminishing: 10x views ≪ 10x score.
+		// Monotone but strongly diminishing: 10x views â‰ª 10x score.
 		assert.ok(normalizeCounter(100000, 500000) - normalizeCounter(10000, 500000) < 0.35)
 	})
 
@@ -364,18 +364,18 @@ section('Test 5: Popularity normalization (log, pool-relative)')
 		const hatedScore = scorePopularity(hated, { popularityMaxima, config: TEST_CONFIG })
 		const lovedScore = scorePopularity(loved, { popularityMaxima, config: TEST_CONFIG })
 		// Pool maxima here: views 500000, likes 800. loved blend =
-		// 0.6·1 (views max) + 0.25·1 (likes max) + 0.15·0 (no comments) = 0.85,
-		// quality factor 1 (no dislikes) → 0.85.
+		// 0.6Â·1 (views max) + 0.25Â·1 (likes max) + 0.15Â·0 (no comments) = 0.85,
+		// quality factor 1 (no dislikes) â†’ 0.85.
 		approx(lovedScore, 0.85, 0.0001, 'all-likes: blend 0.85, quality 1')
-		// hated blend = 0.6 (views only) with quality floored at 0.5 → 0.3.
-		approx(hatedScore, 0.3, 0.0001, 'hated: blend 0.6 × floored quality 0.5')
+		// hated blend = 0.6 (views only) with quality floored at 0.5 â†’ 0.3.
+		approx(hatedScore, 0.3, 0.0001, 'hated: blend 0.6 Ã— floored quality 0.5')
 		const neutralScore = scorePopularity(neutral, { popularityMaxima, config: TEST_CONFIG })
 		assert.ok(hatedScore < neutralScore && neutralScore < lovedScore, `hated ${hatedScore} < neutral ${neutralScore} < loved ${lovedScore}`)
 		// Quality factor in isolation: identical counters, only the like ratio
-		// differs (4:1 → quality = 0.5 + 0.5·0.8 = 0.9) → exactly 0.9× the score.
+		// differs (4:1 â†’ quality = 0.5 + 0.5Â·0.8 = 0.9) â†’ exactly 0.9Ã— the score.
 		const lovedDisliked = makeCandidate({ stats: { viewsCount: 500000, likesCount: 800, dislikesCount: 200 } })
 		const ratioScore = scorePopularity(lovedDisliked, { popularityMaxima, config: TEST_CONFIG })
-		approx(ratioScore / lovedScore, 0.9, 0.0001, '4:1 like ratio → 0.9 × quality')
+		approx(ratioScore / lovedScore, 0.9, 0.0001, '4:1 like ratio â†’ 0.9 Ã— quality')
 	})
 
 	test('T5: maxima helper aggregates pool stats once (O(C))', () => {
@@ -389,7 +389,7 @@ section('Test 5: Popularity normalization (log, pool-relative)')
 	})
 }
 
-// TEST 6 — Negative preference
+// TEST 6 â€” Negative preference
 section('Test 6: Negative preference (defensive penalty + invariant)')
 {
 	const ctx = buildCtx({ negative: [vid(666)] })
@@ -399,10 +399,10 @@ section('Test 6: Negative preference (defensive penalty + invariant)')
 	test('T6: dislike penalty is the absolute 1.0 step', () => {
 		approx(scoreNegative(disliked, { negativeVideoIds: ctx.negativeVideoIds }), 1, 0.0001, 'dislike = 1')
 		approx(scoreNegative(clean, { negativeVideoIds: ctx.negativeVideoIds }), 0, 0.0001, 'clean = 0')
-		approx(scoreNegative(disliked, { negativeVideoIds: new Set() }), 0, 0.0001, 'empty set → 0')
+		approx(scoreNegative(disliked, { negativeVideoIds: new Set() }), 0, 0.0001, 'empty set â†’ 0')
 	})
 
-	test('T6: a maximally popular disliked candidate scores exactly 0 — views cannot cancel a dislike', () => {
+	test('T6: a maximally popular disliked candidate scores exactly 0 â€” views cannot cancel a dislike', () => {
 		const breakdown = buildScoreBreakdown({ ...disliked, categoryIds: ['cat-tech'], tagIds: ['tag-js'] }, {
 			...ctx,
 			normalizedCategories: new Map([['cat-tech', 1]]),
@@ -412,9 +412,9 @@ section('Test 6: Negative preference (defensive penalty + invariant)')
 			profile: emptyAffinityProfile(),
 		})
 		const final = computeFinalScore(breakdown, TEST_CONFIG.weights)
-		assert.equal(final, 0, 'floor at 0: all positive components cannot survive wNegative·1')
-		// Views and likes hit their pool maxima; comments max is 0 → comments
-		// share 0 → popularity blend = 0.6 + 0.25 = 0.85 (quality factor 1).
+		assert.equal(final, 0, 'floor at 0: all positive components cannot survive wNegativeÂ·1')
+		// Views and likes hit their pool maxima; comments max is 0 â†’ comments
+		// share 0 â†’ popularity blend = 0.6 + 0.25 = 0.85 (quality factor 1).
 		assert.ok(
 			breakdown.category === 1 && breakdown.tags === 1 && breakdown.popularity === 0.85,
 			'components were indeed maximal (popularity 0.85: no comments in pool)'
@@ -428,22 +428,22 @@ section('Test 6: Negative preference (defensive penalty + invariant)')
 	})
 }
 
-// TEST 7 — Recency
+// TEST 7 â€” Recency
 section('Test 7: Candidate-freshness recency (Video.createdAt decay)')
 {
-	test('T7: half-life decay — new = 1, halfLife = 0.5, old ≈ 0, invalid = 0', () => {
+	test('T7: half-life decay â€” new = 1, halfLife = 0.5, old â‰ˆ 0, invalid = 0', () => {
 		const fresh = makeCandidate({ createdAt: NOW })
 		const halfLife = makeCandidate({ createdAt: new Date(NOW.getTime() - 30 * 86400000) })
 		const ancient = makeCandidate({ createdAt: new Date(NOW.getTime() - 365 * 86400000) })
 		approx(scoreRecency(fresh, { now: NOW, config: TEST_CONFIG }), 1, 1e-9, 'fresh')
 		approx(scoreRecency(halfLife, { now: NOW, config: TEST_CONFIG }), 0.5, 1e-9, 'one half-life (30d)')
-		assert.ok(scoreRecency(ancient, { now: NOW, config: TEST_CONFIG }) < 0.001, 'one year old ≈ 0')
+		assert.ok(scoreRecency(ancient, { now: NOW, config: TEST_CONFIG }) < 0.001, 'one year old â‰ˆ 0')
 		assert.equal(scoreRecency(makeCandidate({ createdAt: undefined }), { now: NOW, config: TEST_CONFIG }), 0)
 		assert.equal(scoreRecency(makeCandidate({ createdAt: new Date('bad') }), { now: NOW, config: TEST_CONFIG }), 0)
 		assert.equal(scoreRecency(makeCandidate({ createdAt: new Date(NOW.getTime() + 86400000) }), { now: NOW, config: TEST_CONFIG }), 1, 'future caps at 1')
 	})
 
-	test('T7: strictly decreasing in age — ordering invariant across the curve', () => {
+	test('T7: strictly decreasing in age â€” ordering invariant across the curve', () => {
 		const ages = [0, 5, 15, 45, 120, 400]
 		const scores = ages.map((age) => scoreRecency(makeCandidate({ createdAt: new Date(NOW.getTime() - age * 86400000) }), { now: NOW, config: TEST_CONFIG }))
 		for (let i = 1; i < scores.length; i += 1) {
@@ -452,13 +452,13 @@ section('Test 7: Candidate-freshness recency (Video.createdAt decay)')
 	})
 }
 
-// TEST 8 — Combined formula
+// TEST 8 â€” Combined formula
 section('Test 8: Combined score follows the documented formula exactly')
 {
 	test('T8: hand-computed FinalScore matches computeFinalScore to 4 decimals', () => {
 		const breakdown = { category: 0.82, tags: 0.75, watchBehavior: 0.91, popularity: 0.63, recency: 0.70, context: 0, negative: 0 }
 		// watchBehavior is intentionally non-zero in the INPUT and ignored in
-		// the FORMULA (anti-double-counting contract — audit-only field).
+		// the FORMULA (anti-double-counting contract â€” audit-only field).
 		const expected = 0.3 * 0.82 + 0.25 * 0.75 + 0.2 * 0.63 + 0.1 * 0.70
 		approx(computeFinalScore(breakdown, TEST_CONFIG.weights), expected, 0.0001, 'documented formula (home)')
 		approx(computeFinalScore(breakdown, TEST_CONFIG.weights), 0.6295, 0.0001, 'matches the worked spec example (0.246+0.1875+0.126+0.07)')
@@ -473,7 +473,7 @@ section('Test 8: Combined score follows the documented formula exactly')
 		approx(computeFinalScore(breakdown, TEST_CONFIG.weights), 0.7795, 0.0001, 'worked example with context (0.6295+0.15)')
 	})
 
-	test('T8: ranking follows the formula — personalized beats a 500000-view generic', () => {
+	test('T8: ranking follows the formula â€” personalized beats a 500000-view generic', () => {
 		const ctx = {
 			normalizedCategories: new Map([['cat-tech', 1]]),
 			normalizedTags: new Map([['tag-js', 1]]),
@@ -489,7 +489,7 @@ section('Test 8: Combined score follows the documented formula exactly')
 		const a = buildScoreBreakdown(personalized, ctx)
 		const b = buildScoreBreakdown(viralGeneric, ctx)
 		// Formula reproduction for the personalized candidate:
-		//   0.3·1 + 0.25·1 + 0.2·(0.6·log1p(500)/log1p(500000)) + 0.1·1
+		//   0.3Â·1 + 0.25Â·1 + 0.2Â·(0.6Â·log1p(500)/log1p(500000)) + 0.1Â·1
 		// (0.6 = the views sub-weight inside the popularity blend; likes and
 		// comments are 0 for this candidate.)
 		const expected =
@@ -499,10 +499,10 @@ section('Test 8: Combined score follows the documented formula exactly')
 	})
 }
 
-// TEST 9 — Determinism
-section('Test 9: Determinism (same inputs → same ranking)')
+// TEST 9 â€” Determinism
+section('Test 9: Determinism (same inputs â†’ same ranking)')
 {
-	test('T9: identical pool scored twice → identical ranked output', () => {
+	test('T9: identical pool scored twice â†’ identical ranked output', () => {
 		const pool = [
 			{ videoId: vid(21), sources: ['popular'] },
 			{ videoId: vid(22), sources: ['category'] },
@@ -529,8 +529,8 @@ section('Test 9: Determinism (same inputs → same ranking)')
 	})
 }
 
-// TEST 10 — Deduplication
-section('Test 10: Deduplication (one videoId → one result)')
+// TEST 10 â€” Deduplication
+section('Test 10: Deduplication (one videoId â†’ one result)')
 {
 	test('T10: duplicate videoIds collapse to a single result (first-seen sources kept)', () => {
 		// Phase 2's mergeCandidateLists unions sources; this layer's dedupeById
@@ -543,7 +543,7 @@ section('Test 10: Deduplication (one videoId → one result)')
 			{ videoId: vid(33), sources: ['recent'] },
 		]
 		const deduped = dedupeById(dupPool)
-		assert.equal(deduped.length, 3, '5 entries → 3 unique videoIds')
+		assert.equal(deduped.length, 3, '5 entries â†’ 3 unique videoIds')
 		assert.equal(new Set(deduped.map((r) => r.videoId)).size, 3, 'videoId set size == result length')
 		const byId = new Map(deduped.map((r) => [r.videoId, r]))
 		assert.deepEqual(byId.get(vid(31)).sources, ['category'], 'first-seen provenance kept')
@@ -570,7 +570,7 @@ section('Test 10: Deduplication (one videoId → one result)')
 	})
 }
 
-// TEST 11 — Diversity
+// TEST 11 â€” Diversity
 section('Test 11: Diversity (category concentration cap with backfill)')
 {
 	const diversePool = [
@@ -590,12 +590,12 @@ section('Test 11: Diversity (category concentration cap with backfill)')
 		)
 	})
 
-	test('T11: generous cap → pure score order (no unnecessary reshuffling)', () => {
+	test('T11: generous cap â†’ pure score order (no unnecessary reshuffling)', () => {
 		const ranked = rankScoredCandidates(diversePool, { limit: 4, maxPerCategory: 50, negativeVideoIds: null })
 		assert.deepEqual(ranked.map((r) => r.videoId), ['A', 'B', 'C', 'D'], 'score order restored; E cut by limit')
 	})
 
-	test('T11: pool too small to satisfy diversity → return the available candidates', () => {
+	test('T11: pool too small to satisfy diversity â†’ return the available candidates', () => {
 		const small = [
 			{ videoId: 'X', score: 0.9, sources: ['category'], categoryIds: ['cat-tech'], breakdown: {} },
 			{ videoId: 'Y', score: 0.8, sources: ['tag'], categoryIds: ['cat-tech'], breakdown: {} },
@@ -612,10 +612,10 @@ section('Test 11: Diversity (category concentration cap with backfill)')
 	})
 }
 
-// TEST 12 — Watch-next context
+// TEST 12 â€” Watch-next context
 section('Test 12: Watch-next context boost')
 {
-	test('T12: context formula — category match + candidate-tag overlap share 50/50', () => {
+	test('T12: context formula â€” category match + candidate-tag overlap share 50/50', () => {
 		const currentVideo = { categoryIds: ['cat-tech'], tagIds: ['tag-react', 'tag-js'] }
 		const sameBoth = scoreContext(makeCandidate({ categoryIds: ['cat-tech'], tagIds: ['tag-js', 'tag-react'] }), { currentVideo })
 		const sameCategoryOnly = scoreContext(makeCandidate({ categoryIds: ['cat-tech'], tagIds: ['tag-kotlin'] }), { currentVideo })
@@ -625,11 +625,11 @@ section('Test 12: Watch-next context boost')
 		approx(sameCategoryOnly, 0.5, 0.0001, 'category share only')
 		approx(sharedTagOnly, 0.25, 0.0001, '1 of 2 candidate tags shared')
 		approx(unrelated, 0, 0.0001, 'nothing shared')
-		approx(scoreContext(makeCandidate({ categoryIds: ['cat-tech'], tagIds: ['tag-js'] }), { currentVideo: null }), 0, 0.0001, 'no current video → 0 (home)')
+		approx(scoreContext(makeCandidate({ categoryIds: ['cat-tech'], tagIds: ['tag-js'] }), { currentVideo: null }), 0, 0.0001, 'no current video â†’ 0 (home)')
 		assert.ok(sameBoth > sharedTagOnly && sharedTagOnly > unrelated)
 	})
 
-	test('T12: wired — related candidate outranks a higher-popularity unrelated one on watch-next', () => {
+	test('T12: wired â€” related candidate outranks a higher-popularity unrelated one on watch-next', () => {
 		const pool = [
 			{ videoId: vid(41), sources: ['tag'] },
 			{ videoId: vid(42), sources: ['popular'] },
@@ -651,20 +651,20 @@ section('Test 12: Watch-next context boost')
 			currentVideo,
 		})
 		// Home: the related candidate wins through PERSONALIZATION alone
-		// (category 1 + tag 0.5 ≈ 0.5818 vs the viral candidate's 0.22) — and
+		// (category 1 + tag 0.5 â‰ˆ 0.5818 vs the viral candidate's 0.22) â€” and
 		// the context term is structurally absent on home even though a
 		// currentVideo was supplied (surface gate).
 		assert.equal(homeResults[0].videoId, vid(41), 'home: personalization (category+tags) lifts the related candidate')
 		approx(homeResults.find((r) => r.videoId === vid(41)).breakdown.context, 0, 0.0001, 'home surface gate: context always 0')
 		approx(homeResults.find((r) => r.videoId === vid(42)).breakdown.context, 0, 0.0001, 'home surface gate: context always 0 (unrelated)')
-		// Watch-next: same pool, same profile — the CONTEXT term now applies
+		// Watch-next: same pool, same profile â€” the CONTEXT term now applies
 		// and fully contextualizes the related candidate.
 		assert.equal(watchNextResults[0].videoId, vid(41), 'watch-next: contextual relevance wins')
 		approx(watchNextResults[0].breakdown.context, 1, 0.0001, 'related candidate fully contextual')
 		approx(watchNextResults[1].breakdown.context, 0, 0.0001, 'unrelated candidate no context')
 		const homeScore41 = homeResults.find((r) => r.videoId === vid(41)).score
 		const watchNextScore41 = watchNextResults[0].score
-		assert.ok(watchNextScore41 > homeScore41, `context lifted the related candidate (${homeScore41} → ${watchNextScore41})`)
+		assert.ok(watchNextScore41 > homeScore41, `context lifted the related candidate (${homeScore41} â†’ ${watchNextScore41})`)
 		// The relevance GAP widens on watch-next: context penalizes nothing but
 		// rewards only the related candidate.
 		const homeGap = homeScore41 - homeResults.find((r) => r.videoId === vid(42)).score
@@ -674,7 +674,7 @@ section('Test 12: Watch-next context boost')
 }
 
 // ---------------------------------------------------------------------------
-// WIRED layer — fixture lifecycle (Phase 2 conventions, Phase 3 fixture)
+// WIRED layer â€” fixture lifecycle (Phase 2 conventions, Phase 3 fixture)
 // ---------------------------------------------------------------------------
 const cleanFixture = async () => {
 	const removed = {
@@ -715,7 +715,7 @@ const seedFixture = async () => {
 		[viralUnrelated, 400, 1000000, 9999, 999], [dislikedVideo, 400, 1000000, 9999, 999],
 	]) await query('UPDATE videos SET created_at=$2,stats_views_count=$3,stats_likes_count=$4,stats_comments_count=$5 WHERE id=$1', [video._id, daysAgoDate(days), views, likes, comments])
 
-	// ONE entry per (userId, videoId) — WatchHistory carries a unique
+	// ONE entry per (userId, videoId) â€” WatchHistory carries a unique
 	// { userId, videoId } index (progress is updated in place, never
 	// appended). A single completed watch is all the wired layer needs: it
 	// makes watchedVideo's category/tags the user's interests AND excludes
@@ -727,16 +727,16 @@ const seedFixture = async () => {
 }
 
 // ---------------------------------------------------------------------------
-// WIRED layer — end-to-end against PostgreSQL (Phase 2 contract in, ranked out)
+// WIRED layer â€” end-to-end against PostgreSQL (Phase 2 contract in, ranked out)
 // ---------------------------------------------------------------------------
 
-section('WIRED — personalized home end-to-end (Test 8 continuation)')
+section('WIRED â€” personalized home end-to-end (Test 8 continuation)')
 
 /**
- * Personalized home surface, end to end: generateCandidates → affinity →
- * hydration → scoring → ranking. The fixture guarantees relatedVideo
+ * Personalized home surface, end to end: generateCandidates â†’ affinity â†’
+ * hydration â†’ scoring â†’ ranking. The fixture guarantees relatedVideo
  * (tech/[react], 2 days old) must outrank viralUnrelated (cooking, 1M views,
- * 400 days old) despite the latter's overwhelming raw popularity — the core
+ * 400 days old) despite the latter's overwhelming raw popularity â€” the core
  * normalization guarantee, proven against the real Phase 2 pipeline.
  */
 const wiredPersonalizedHome = async (fx) => {
@@ -748,7 +748,7 @@ const wiredPersonalizedHome = async (fx) => {
 		config: TEST_CONFIG,
 	})
 
-	test('W-home: metadata — authenticated, personalized, home surface', () => {
+	test('W-home: metadata â€” authenticated, personalized, home surface', () => {
 		assert.equal(metadata.surface, 'home')
 		assert.equal(metadata.isGuest, false)
 		assert.equal(metadata.hasUserSignal, true)
@@ -774,9 +774,9 @@ const wiredPersonalizedHome = async (fx) => {
 	test('W-home: hand-computed final score matches the documented formula', () => {
 		const related = results.find((r) => r.videoId === String(fx.relatedVideo._id))
 		const b = related.breakdown
-		// Category: tech watched 2x vs cooking 0 → normalized 1. Tags: react/js
-		// equal weights → candidate [react] coverage 1. Popularity: pool-relative
-		// log blend (viral 1M in pool dominates maxima) — recomputed exactly.
+		// Category: tech watched 2x vs cooking 0 â†’ normalized 1. Tags: react/js
+		// equal weights â†’ candidate [react] coverage 1. Popularity: pool-relative
+		// log blend (viral 1M in pool dominates maxima) â€” recomputed exactly.
 		const popViews = Math.log1p(300) / Math.log1p(1000000)
 		const popLikes = Math.log1p(30) / Math.log1p(9999)
 		const popComments = Math.log1p(3) / Math.log1p(999)
@@ -805,11 +805,11 @@ const testAsyncWired = (name, fn) => {
 	// wrapper assigned after declaration to avoid TDZ; see runWired below
 }
 
-section('WIRED — watch-next end-to-end (Test 12 continuation)')
+section('WIRED â€” watch-next end-to-end (Test 12 continuation)')
 
 /**
  * Watch-next surface, end to end: the current video is watchedVideo
- * (tech/[react, js]) — excluded as current + as watched, but its category and
+ * (tech/[react, js]) â€” excluded as current + as watched, but its category and
  * tags drive the context component. relatedVideo (tech/[react]) must get a
  * full context boost and stay first; viralUnrelated (cooking/[golf]) gets 0.
  */
@@ -840,7 +840,7 @@ const wiredWatchNext = async (fx, homeResults) => {
 		assert.ok(homeEntry, 'relatedVideo was ranked on home too')
 		related.homeScoreBaseline = homeEntry.score
 		// Current video tech/[react, js] vs candidate tech/[react]:
-		// category share 0.5 + candidate-tag coverage 1/1 → 0.5·1 + 0.5·1 = 1.
+		// category share 0.5 + candidate-tag coverage 1/1 â†’ 0.5Â·1 + 0.5Â·1 = 1.
 		approx(related.breakdown.context, 1, 0.0001, 'context component')
 		const viral = results.find((r) => r.videoId === String(fx.viralUnrelated._id))
 		approx(viral.breakdown.context, 0, 0.0001, 'unrelated candidate: zero context')
@@ -849,12 +849,12 @@ const wiredWatchNext = async (fx, homeResults) => {
 	})
 }
 
-section('WIRED — Phase 2 dislike-exclusion invariant (Test 6 continuation)')
+section('WIRED â€” Phase 2 dislike-exclusion invariant (Test 6 continuation)')
 
 /**
  * Test 6 invariant at the Phase 2 boundary: disliked candidates can NEVER
  * reach the scoring layer through the real pipeline. The scoring module's
- * negativeVideoIds hard filter is defense-in-depth only — this asserts the
+ * negativeVideoIds hard filter is defense-in-depth only â€” this asserts the
  * upstream guarantee instead of manufacturing a contradictory candidate.
  */
 const wiredDislikeInvariant = async (fx) => {
@@ -887,14 +887,14 @@ const wiredDislikeInvariant = async (fx) => {
 }
 
 // ---------------------------------------------------------------------------
-// Wired — cold start (Test 13) and guest (Test 14)
+// Wired â€” cold start (Test 13) and guest (Test 14)
 // ---------------------------------------------------------------------------
-section('WIRED — cold start (Test 13)')
+section('WIRED â€” cold start (Test 13)')
 
 /**
  * Cold start: the user id is valid but has NO watch history. The profile must
  * be empty, and the ranking must lean entirely on the generic signals
- * (popularity, recency) — no affinity components may appear, and nothing may
+ * (popularity, recency) â€” no affinity components may appear, and nothing may
  * pretend the user has interests.
  */
 const wiredColdStart = async (fx) => {
@@ -907,8 +907,8 @@ const wiredColdStart = async (fx) => {
 	})
 
 	await testAsync('W-cold: empty profile, no user signal, non-empty generic pool', async () => {
-		assert.equal(metadata.isGuest, false, 'valid id → authenticated path')
-		assert.equal(metadata.hasUserSignal, false, 'no history → no user signal')
+		assert.equal(metadata.isGuest, false, 'valid id â†’ authenticated path')
+		assert.equal(metadata.hasUserSignal, false, 'no history â†’ no user signal')
 		assert.equal(metadata.profile.hasSignal, false)
 		assert.equal(metadata.profile.watchCount, 0)
 		assert.equal(metadata.profile.categoryCount, 0)
@@ -938,12 +938,12 @@ const wiredColdStart = async (fx) => {
 	})
 }
 
-section('WIRED — guest (Test 14)')
+section('WIRED â€” guest (Test 14)')
 
 /**
  * Guest: no user id at all. The engine must run WITHOUT any user-specific
  * behavioral profile and must not query the user-scoped collections
- * (watchhistories / interactions) — verified through command instrumentation.
+ * (watchhistories / interactions) â€” verified through command instrumentation.
  */
 const wiredGuest = async (fx) => {
 	const mark = recordedCommands.length
@@ -978,7 +978,7 @@ const wiredGuest = async (fx) => {
 	})
 
 	await testAsync('W-guest: scoring module itself has no auth logic', async () => {
-		// scoreCandidatePool returns the ranked ARRAY — it works on a bare
+		// scoreCandidatePool returns the ranked ARRAY â€” it works on a bare
 		// pool with no profile/id at all; the authentication boundary lives
 		// entirely upstream (Phase 2).
 		const bare = scoreCandidatePool(
@@ -990,15 +990,15 @@ const wiredGuest = async (fx) => {
 }
 
 // ---------------------------------------------------------------------------
-// Wired — query boundedness (Performance requirement) + real-data examples
+// Wired â€” query boundedness (Performance requirement) + real-data examples
 // ---------------------------------------------------------------------------
-section('WIRED — query boundedness (no per-candidate queries)')
+section('WIRED â€” query boundedness (no per-candidate queries)')
 
 /**
  * The pipeline's database cost must be INDEPENDENT of the requested result
  * size: the same fixed set of batched queries runs for limit=5 and limit=40.
  * Combined with the per-collection command counts, this proves there is no
- * N+1 pattern (candidate₁ → query, candidate₂ → query, ...).
+ * N+1 pattern (candidateâ‚ â†’ query, candidateâ‚‚ â†’ query, ...).
  */
 const wiredQueryBoundedness = async (fx) => {
 	const countVideoFinds = async (limit, userId) => {
@@ -1011,7 +1011,7 @@ const wiredQueryBoundedness = async (fx) => {
 		const small = await countVideoFinds(5, SYNTHETIC_USER_ID)
 		const large = await countVideoFinds(40, SYNTHETIC_USER_ID)
 		assert.ok(small > 0, 'personalized pipeline queried videos at all')
-		assert.equal(small, large, `limit 5 → ${small} finds, limit 40 → ${large} finds (must match)`)
+		assert.equal(small, large, `limit 5 â†’ ${small} finds, limit 40 â†’ ${large} finds (must match)`)
 		console.log(`    (personalized videos finds, size-independent: ${small})`)
 	})
 
@@ -1019,15 +1019,15 @@ const wiredQueryBoundedness = async (fx) => {
 		const small = await countVideoFinds(5, null)
 		const large = await countVideoFinds(40, null)
 		assert.ok(small > 0)
-		assert.equal(small, large, `guest limit 5 → ${small} finds, limit 40 → ${large} finds (must match)`)
+		assert.equal(small, large, `guest limit 5 â†’ ${small} finds, limit 40 â†’ ${large} finds (must match)`)
 		console.log(`    (guest videos finds, size-independent: ${small})`)
 	})
 }
 
-section('WIRED — real-data read-only score breakdown examples (Task 22)')
+section('WIRED â€” real-data read-only score breakdown examples (Task 22)')
 
 /**
- * Read-only demonstration on real catalog/user data (no writes anywhere —
+ * Read-only demonstration on real catalog/user data (no writes anywhere â€”
  * this runs BEFORE fixture cleanup, so the seeded pool guarantees explainable
  * non-empty results even on an otherwise empty dev database). Picks a real
  * user with watch history when one exists, otherwise scores the generic pool.
@@ -1060,8 +1060,8 @@ const wiredRealDataExamples = async (fx) => {
 	}
 	console.log(
 		realUserId
-		? `    (real watcher found${foundSignal ? ' — personalized profile' : ' — no signal, generic demo'} — READ-ONLY scoring)`
-			: '    (no real watch history found — guest READ-ONLY scoring demo)'
+		? `    (real watcher found${foundSignal ? ' â€” personalized profile' : ' â€” no signal, generic demo'} â€” READ-ONLY scoring)`
+			: '    (no real watch history found â€” guest READ-ONLY scoring demo)'
 	)
 
 	const { results, metadata } = await getRecommendations({
@@ -1100,7 +1100,7 @@ const wiredRealDataExamples = async (fx) => {
 }
 
 // ---------------------------------------------------------------------------
-// Runner: connect → clean → seed → wired tests → clean → disconnect
+// Runner: connect â†’ clean â†’ seed â†’ wired tests â†’ clean â†’ disconnect
 // ---------------------------------------------------------------------------
 const main = async () => {
 	const pool = getPool()
@@ -1146,6 +1146,7 @@ main()
 		console.error(error)
 		process.exit(1)
 	})
+
 
 
 

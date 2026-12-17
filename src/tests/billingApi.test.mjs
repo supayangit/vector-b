@@ -1,16 +1,16 @@
-// Billing API integration test (Phase 3 — Milestone 4).
+﻿// Billing API integration test (Phase 3 â€” Milestone 4).
 //
-// Phase A (no DB required): webhook endpoint contract — missing/garbage
+// Phase A (no DB required): webhook endpoint contract â€” missing/garbage
 //   signatures are rejected (400), signed-but-unhandled events are acked
 //   (200), and the auth-gated endpoints fail closed without a session.
 // Phase B (skipped when PostgreSQL is unreachable): REAL signed Stripe events
-//   (signed locally via generateTestHeaderString — no Stripe network needed
+//   (signed locally via generateTestHeaderString â€” no Stripe network needed
 //   for constructEvent) drive the User.billing state machine end-to-end:
 //   checkout unlocks Premium, subscription updates sync status/period end,
 //   canceled/unpaid/deleted downgrade to Free.
 //
 // STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET are injected as test dummies
-// BEFORE importing the app — constructEvent is local crypto, and the one
+// BEFORE importing the app â€” constructEvent is local crypto, and the one
 // network call (retrieveSubscription) is designed to fail gracefully.
 //
 // Standalone script like the other src/tests/*.test.mjs: exit 0 = pass.
@@ -18,8 +18,8 @@
 import fs from 'node:fs'
 
 // --- env injection MUST happen before app.js / config imports ---------------
-process.env.STRIPE_SECRET_KEY = 'sk_test_realx_local_dummy'
-process.env.STRIPE_WEBHOOK_SECRET = 'whsec_realx_local_test_secret'
+process.env.STRIPE_SECRET_KEY = 'sk_test_VECTOR_local_dummy'
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_VECTOR_local_test_secret'
 
 const lines = []
 const log = (...args) => {
@@ -29,7 +29,7 @@ const log = (...args) => {
 }
 const assert = (condition, message) => {
   if (!condition) throw new Error('ASSERTION FAILED: ' + message)
-  log('  ok —', message)
+  log('  ok â€”', message)
 }
 
 const { default: request } = await import('supertest')
@@ -41,7 +41,7 @@ const { deleteWebhookEvents } = await import('../repositories/webhookEventReposi
 const { assertMarkerClean } = await import('./helpers/assertMarkerClean.mjs')
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET
-const stripe = new Stripe('sk_test_realx_local_dummy')
+const stripe = new Stripe('sk_test_VECTOR_local_dummy')
 
 const signAndSend = async (event) => {
   const payload = JSON.stringify(event)
@@ -60,17 +60,17 @@ const runPhaseA = async () => {
   log('\n--- Phase A: webhook contract (no DB) ---')
 
   let res = await request(app).post('/api/billing/webhook').set('Content-Type', 'application/json').send({})
-  assert(res.status === 400 && res.body.success === false, 'missing stripe-signature header → 400')
+  assert(res.status === 400 && res.body.success === false, 'missing stripe-signature header â†’ 400')
 
   res = await request(app)
     .post('/api/billing/webhook')
     .set('Content-Type', 'application/json')
     .set('stripe-signature', 't=1,v1=deadbeef')
     .send({ type: 'checkout.session.completed' })
-  assert(res.status === 400 && res.body.success === false, 'garbage signature → 400')
+  assert(res.status === 400 && res.body.success === false, 'garbage signature â†’ 400')
 
   // Signed event of an unhandled type must be acked so Stripe stops retrying.
-  // (invoice.paid is HANDLED as of the Subscription/WebhookEvent upgrade —
+  // (invoice.paid is HANDLED as of the Subscription/WebhookEvent upgrade â€”
   // its ledger claim requires the DB, so it moves to Phase B coverage.
   // charge.succeeded stays unhandled and must still be acked without one.)
   res = await signAndSend({
@@ -79,14 +79,14 @@ const runPhaseA = async () => {
     type: 'charge.succeeded',
     data: { object: { id: 'ch_1' } },
   })
-  assert(res.status === 200 && res.body.received === true, 'signed unhandled event → 200 acked')
+  assert(res.status === 200 && res.body.received === true, 'signed unhandled event â†’ 200 acked')
 
   // Auth-gated billing endpoints must fail closed without a session.
   res = await request(app).post('/api/billing/checkout').send({})
-  assert(res.status >= 400 && res.body.success === false, 'checkout without session → rejected')
+  assert(res.status >= 400 && res.body.success === false, 'checkout without session â†’ rejected')
 
   res = await request(app).post('/api/billing/portal').send({})
-  assert(res.status >= 400 && res.body.success === false, 'portal without session → rejected')
+  assert(res.status >= 400 && res.body.success === false, 'portal without session â†’ rejected')
 
   log('Phase A passed')
 }
@@ -103,12 +103,12 @@ const waitFor = async (fn, timeoutMs = 15000, label = 'condition') => {
 }
 
 const runPhaseB = async () => {
-  log('\n--- Phase B: signed webhook → User.billing state machine (DB required) ---')
+  log('\n--- Phase B: signed webhook â†’ User.billing state machine (DB required) ---')
 
   // Hoisted for the finally-block cleanup (independent of where the try fails).
   const runId = Date.now().toString(36)
   const marker = `pgtest-billing-${runId}`
-  const user = await createTestUser({ email: `${marker}@realx.test`, name: marker })
+  const user = await createTestUser({ email: `${marker}@VECTOR.test`, name: marker })
   const customerId = `${marker}-cus`
   const subscriptionId = `${marker}-sub`
   const evtId = (name) => `${marker}-evt-${name}`
@@ -116,17 +116,17 @@ const runPhaseB = async () => {
   try {
     const userId = user._id.toString()
     // Run-scoped Stripe identifiers: the WebhookEvent idempotency ledger keys
-    // on stripeEventId, so every rerun of this suite must use fresh ids —
+    // on stripeEventId, so every rerun of this suite must use fresh ids â€”
     // duplicate delivery of the SAME event id is by design acked without
     // reprocessing (asserted below).
     const nowSec = Math.floor(Date.now() / 1000)
     const periodEndSec = nowSec + 30 * 24 * 60 * 60
 
-    // Auth gate: with the DB connected, requireAuth resolves no session → 401.
+    // Auth gate: with the DB connected, requireAuth resolves no session â†’ 401.
     let res = await request(app).post('/api/billing/checkout').send({})
-    assert(res.status === 401 && res.body.success === false, 'checkout without session → 401')
+    assert(res.status === 401 && res.body.success === false, 'checkout without session â†’ 401')
     res = await request(app).post('/api/billing/portal').send({})
-    assert(res.status === 401 && res.body.success === false, 'portal without session → 401')
+    assert(res.status === 401 && res.body.success === false, 'portal without session â†’ 401')
 
     // --- checkout.session.completed: unlock Premium ---
     res = await signAndSend({
@@ -145,7 +145,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200 && res.body.received === true, 'checkout.session.completed → 200 acked')
+    assert(res.status === 200 && res.body.received === true, 'checkout.session.completed â†’ 200 acked')
     const unlocked = await waitFor(
       async () => {
         const doc = await findUserById(user._id)
@@ -154,11 +154,11 @@ const runPhaseB = async () => {
       15000,
       'checkout unlock'
     )
-    log('  ok — user upgraded')
+    log('  ok â€” user upgraded')
     assert(unlocked.billing.stripeSubscriptionId === subscriptionId, 'stripeSubscriptionId linked')
     assert(unlocked.billing.subscriptionStatus === 'active', 'subscriptionStatus = active (fallback when Stripe retrieve is unavailable)')
 
-    // --- duplicate delivery of the SAME event id → acked, no double-apply ---
+    // --- duplicate delivery of the SAME event id â†’ acked, no double-apply ---
     res = await signAndSend({
       id: evtId('checkout'),
       object: 'event',
@@ -177,11 +177,11 @@ const runPhaseB = async () => {
     })
     assert(
       res.status === 200 && res.body.received === true && res.body.duplicate === true,
-      'duplicate checkout event → 200 acked as duplicate'
+      'duplicate checkout event â†’ 200 acked as duplicate'
     )
     const subCount = await countSubscriptions({ stripeSubscriptionId: subscriptionId })
     assert(subCount === 1, 'duplicate delivery did not create a second Subscription row')
-    log('  ok — duplicate delivery is idempotent')
+    log('  ok â€” duplicate delivery is idempotent')
 
 
     // --- customer.subscription.updated: past_due keeps Premium + period end ---
@@ -200,7 +200,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200, 'subscription.updated (past_due) → 200 acked')
+    assert(res.status === 200, 'subscription.updated (past_due) â†’ 200 acked')
     const pastDue = await waitFor(
       async () => {
         const doc = await findUserById(user._id)
@@ -209,7 +209,7 @@ const runPhaseB = async () => {
       15000,
       'past_due sync'
     )
-    log('  ok — status synced')
+    log('  ok â€” status synced')
     assert(pastDue.billing.tier === 'premium', 'past_due keeps Premium (grace period)')
     assert(
       pastDue.billing.currentPeriodEnd && Math.abs(pastDue.billing.currentPeriodEnd.getTime() - periodEndSec * 1000) < 2000,
@@ -232,7 +232,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200, 'subscription.updated (canceled) → 200 acked')
+    assert(res.status === 200, 'subscription.updated (canceled) â†’ 200 acked')
     const canceled = await waitFor(
       async () => {
         const doc = await findUserById(user._id)
@@ -241,7 +241,7 @@ const runPhaseB = async () => {
       15000,
       'canceled downgrade'
     )
-    log('  ok — downgrade applied')
+    log('  ok â€” downgrade applied')
     assert(canceled.billing.subscriptionStatus === 'canceled', 'subscriptionStatus = canceled')
 
 
@@ -261,7 +261,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200, 'subscription.updated (active) → 200 acked')
+    assert(res.status === 200, 'subscription.updated (active) â†’ 200 acked')
     await waitFor(
       async () => {
         const doc = await findUserById(user._id)
@@ -270,9 +270,9 @@ const runPhaseB = async () => {
       15000,
       'reactivation'
     )
-    log('  ok — reactivated to Premium')
+    log('  ok â€” reactivated to Premium')
 
-    // --- customer.subscription.deleted → Free ---
+    // --- customer.subscription.deleted â†’ Free ---
     res = await signAndSend({
       id: evtId('sub_delete'),
       object: 'event',
@@ -287,7 +287,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200, 'subscription.deleted → 200 acked')
+    assert(res.status === 200, 'subscription.deleted â†’ 200 acked')
     const deleted = await waitFor(
       async () => {
         const doc = await findUserById(user._id)
@@ -296,7 +296,7 @@ const runPhaseB = async () => {
       15000,
       'deletion downgrade'
     )
-    log('  ok — deleted subscription downgraded to Free')
+    log('  ok â€” deleted subscription downgraded to Free')
     assert(deleted.billing.tier === 'free', 'tier = free after deletion')
 
     // --- unlinked subscription event must be acked without crashing ---
@@ -313,7 +313,7 @@ const runPhaseB = async () => {
         },
       },
     })
-    assert(res.status === 200 && res.body.received === true, 'unlinked subscription event → 200 acked (no retry storm)')
+    assert(res.status === 200 && res.body.received === true, 'unlinked subscription event â†’ 200 acked (no retry storm)')
 
     log('Phase B passed')
   } finally {
@@ -342,4 +342,5 @@ try {
 } finally {
   fs.writeFileSync(new URL('./billing-test-report.txt', import.meta.url), lines.join('\n') + '\n')
 }
+
 

@@ -1,9 +1,9 @@
-// src/mock/users.js
+﻿// src/mock/users.js
 const mockUsers = [
   {
     id: "1",
     name: "Tech Creator",
-    email: "creator@realx.com",
+    email: "creator@VECTOR.com",
     avatar: "https://i.pravatar.cc/40?img=1",
     role: "user",
     bio: "Creating high quality technology tutorials."
@@ -11,7 +11,7 @@ const mockUsers = [
   {
     id: "user-2",
     name: "Gaming Pro",
-    email: "gaming@realx.com",
+    email: "gaming@VECTOR.com",
     avatar: "https://i.pravatar.cc/40?img=2",
     role: "publisher",
     bio: "Full time streamer and content creator."
@@ -19,7 +19,7 @@ const mockUsers = [
   {
     id: "user-3",
     name: "World Traveler",
-    email: "traveler@realx.com",
+    email: "traveler@VECTOR.com",
     avatar: "https://i.pravatar.cc/40?img=3",
     role: "publisher",
     bio: "Exploring the world one video at a time."
@@ -27,3 +27,4 @@ const mockUsers = [
 ];
 
 export default mockUsers;
+

@@ -1,4 +1,4 @@
-// Upload Middleware
+﻿// Upload Middleware
 // - Handles multipart/form-data ingestion of raw video files via Multer
 // - Streams files directly to disk at uploads/raw/ (never buffers in memory)
 // - Enforces a 500MB size ceiling and a MIME type whitelist before the
@@ -14,7 +14,7 @@ const __dirname = path.dirname(__filename)
 
 // Resolve relative to this file (not process.cwd()) so the destination is
 // correct no matter where `npm run dev` / `node src/server.js` is invoked from.
-// src/middlewares -> src -> realx-server -> uploads/raw
+// src/middlewares -> src -> VECTOR-server -> uploads/raw
 export const RAW_UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads', 'raw')
 
 // These directories are git-ignored staging folders, so they may not exist
@@ -93,3 +93,4 @@ export const uploadRawVideo = (req, res, next) => {
 }
 
 export default uploadMiddleware
+

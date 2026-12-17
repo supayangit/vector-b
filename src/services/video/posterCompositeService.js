@@ -1,19 +1,19 @@
-// Portrait / Narrow-Video Composite Poster Service
+﻿// Portrait / Narrow-Video Composite Poster Service
 //
 // Portrait (narrow) sources cannot be represented well by the normal 16:9
 // poster crop (posterService center-crops away most of the vertical
 // information). This service builds the portrait thumbnail workflow:
 //
 //   1. Extract DEDICATED source frames from the raw video at their NATIVE
-//      aspect ratio (never the pre-cropped poster JPGs) — 20% / 50% / 80% of
+//      aspect ratio (never the pre-cropped poster JPGs) â€” 20% / 50% / 80% of
 //      the duration by default.
 //   2. Compose them with Sharp into ONE strict 16:9 JPEG where the center
-//      frame is the designated main frame (≈33/34/33 slots).
+//      frame is the designated main frame (â‰ˆ33/34/33 slots).
 //
 // Final composite sizing: STRICTLY 16:9, at most 1280x720, and NEVER larger
 // than the source video's effective resolution. The canvas height is capped
 // by the probed source height, so low-resolution sources yield proportionally
-// smaller composites (e.g. 854x480 → ~854x480, 640×360 → 640×360) with no
+// smaller composites (e.g. 854x480 â†’ ~854x480, 640Ã—360 â†’ 640Ã—360) with no
 // artificial black bands and no upscaling anywhere in the pipeline:
 //
 //   - Side frames are fitted/cropped into their slots as necessary, without
@@ -42,7 +42,7 @@ import { getLimiter } from '../../utils/ffmpegConcurrencyLimiter.js'
 // service is ALSO called from the API server process (composite regeneration
 // endpoint), which never imports hlsService. Without this, fluent-ffmpeg
 // falls back to a PATH lookup and regeneration fails with "Cannot find
-// ffmpeg". Idempotent — safe to call alongside hlsService's own setup.
+// ffmpeg". Idempotent â€” safe to call alongside hlsService's own setup.
 ffmpeg.setFfmpegPath(ffmpegPath)
 
 // Two-way production classification (see hlsService.processHLS).
@@ -52,7 +52,7 @@ export const LANDSCAPE_MIN_ASPECT_RATIO = 1.5
 // computed per-video in generatePortraitComposite() so it never exceeds the
 // source video's effective resolution (low-res sources produce proportionally
 // smaller composites). Slot widths derive from the final canvas width as
-// approximately equal thirds (≈33/34/33) — the center frame is the designated
+// approximately equal thirds (â‰ˆ33/34/33) â€” the center frame is the designated
 // main frame by position, not by dramatic size.
 export const COMPOSITE_WIDTH = 1280
 export const COMPOSITE_HEIGHT = 720
@@ -60,14 +60,14 @@ export const COMPOSITE_HEIGHT = 720
 // Initial automatic source-frame timestamps (fractions of the duration).
 export const COMPOSITE_SOURCE_FRACTIONS = { left: 0.2, center: 0.5, right: 0.8 }
 
-// Composite JPEG encoding — same convention as posterService.
+// Composite JPEG encoding â€” same convention as posterService.
 const JPEG_OPTIONS = { quality: 80, mozjpeg: true }
 
 export const PORTRAIT_COMPOSITE_FILENAME = 'composite.jpg'
 
 /**
  * Classifies a source as landscape or narrow/portrait.
- * aspectRatio >= 1.5 → 'landscape', < 1.5 → 'portrait'.
+ * aspectRatio >= 1.5 â†’ 'landscape', < 1.5 â†’ 'portrait'.
  */
 export const classifyOrientation = (width, height) => {
   const safeWidth = Number(width) || 0
@@ -216,14 +216,14 @@ const prepareSlotFrame = async (framePath, { slotWidth, slotHeight }) => {
 
 /**
  * Composes three prepared source-frame PNGs into the final 16:9 JPEG using
- * the source-proportional canvas dimensions and ≈33/34/33 slot layout
+ * the source-proportional canvas dimensions and â‰ˆ33/34/33 slot layout
  * computed by generatePortraitComposite().
  */
 const composeComposite = async (frames, { width, height, sideWidth, centerWidth }, outputPath) => {
   const frameHeight = Math.max(...frames.map((f) => f.height || height))
   // prepareSlotFrame now guarantees every piece is exactly slotWidth wide and
   // frameHeight tall (the tallest extracted frame), so pieces are PINNED to
-  // their exact slot boundaries — no centering offsets, no vertical bands,
+  // their exact slot boundaries â€” no centering offsets, no vertical bands,
   // therefore no gaps between the three parts. Any residual sub-pixel
   // shortfall in a piece is absorbed inside prepareSlotFrame, never as an
   // exposed seam.
@@ -254,21 +254,21 @@ const composeComposite = async (frames, { width, height, sideWidth, centerWidth 
  * compose them into postersDir/composite.jpg, then always clean the temps up
  * (the `finally` block runs on success AND failure).
  *
- * Final canvas sizing — STRICTLY 16:9, at most 1280x720, never upscaled
+ * Final canvas sizing â€” STRICTLY 16:9, at most 1280x720, never upscaled
  * beyond the source video's effective resolution:
  *
  *   compositeHeight = min(720, sourceHeight)
  *   compositeWidth  = min(1280, round(compositeHeight * 16 / 9))
  *
- * Examples: 1920x1080 → 1280x720 · 854x480 → ~854x480 · 640x360 → 640x360 ·
- * portrait 1080x1920 → 1280x720 · portrait 360x640 → ~1138x640 ·
- * portrait 240x426 → ~757x426.
+ * Examples: 1920x1080 â†’ 1280x720 Â· 854x480 â†’ ~854x480 Â· 640x360 â†’ 640x360 Â·
+ * portrait 1080x1920 â†’ 1280x720 Â· portrait 360x640 â†’ ~1138x640 Â·
+ * portrait 240x426 â†’ ~757x426.
  *
  * Slot layout: approximately equal thirds of the canvas width
- * (left ≈33%, center ≈34%, right ≈33%).
+ * (left â‰ˆ33%, center â‰ˆ34%, right â‰ˆ33%).
  *
  * Reused by BOTH the processing pipeline (hlsService) and the admin
- * regeneration endpoint — the caller only supplies a readable raw file.
+ * regeneration endpoint â€” the caller only supplies a readable raw file.
  *
  * @param {string} videoId
  * @param {string} rawFilePath - readable path to the original video
@@ -299,12 +299,12 @@ export const generatePortraitComposite = async (videoId, rawFilePath, postersDir
   const compositeHeight = Math.max(1, Math.min(COMPOSITE_HEIGHT, Number(options.sourceHeight) || COMPOSITE_HEIGHT))
   const compositeWidth = Math.min(COMPOSITE_WIDTH, Math.round(compositeHeight * 16 / 9))
 
-  // Approximately equal thirds (left ≈33%, center ≈34%, right ≈33%).
+  // Approximately equal thirds (left â‰ˆ33%, center â‰ˆ34%, right â‰ˆ33%).
   const sideWidth = Math.round(compositeWidth / 3)
   const centerWidth = compositeWidth - sideWidth * 2
   fs.mkdirSync(postersDir, { recursive: true })
 
-  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'realx-composite-'))
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'VECTOR-composite-'))
   try {
     const [left, center, right] = await Promise.all([
       extractSourceFrame(rawFilePath, timestamps.left, tmpDir, 'composite-left', compositeHeight, meta),
@@ -326,7 +326,7 @@ export const generatePortraitComposite = async (videoId, rawFilePath, postersDir
       },
     }
   } finally {
-    // The source frames are temporary — never public assets, never synced.
+    // The source frames are temporary â€” never public assets, never synced.
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 }
@@ -340,4 +340,5 @@ export default {
   COMPOSITE_WIDTH,
   COMPOSITE_HEIGHT,
 }
+
 

@@ -8,6 +8,8 @@ import {
 	uploadRawVideo,
 	checkSlugAvailability,
 	regenerateCompositeThumbnail,
+	linkVideoToPost,
+	unlinkVideoFromPost,
 } from '../../controllers/admin/video.controller.js'
 import {
 	requestVideoDeletion,
@@ -46,6 +48,8 @@ router.get('/cleanup/:jobId/events', streamCleanupEvents)
 // Body: { left: {timestamp}, center: {timestamp}, right: {timestamp} } —
 // timestamps in seconds, validated server-side.
 router.post('/:id/thumbnail/composite', regenerateCompositeThumbnail)
+router.put('/:id/post', linkVideoToPost)
+router.delete('/:id/post', unlinkVideoFromPost)
 
 router.get('/:id', getVideo)
 // Live processing state for one video (Server-Sent Events). Long-lived by

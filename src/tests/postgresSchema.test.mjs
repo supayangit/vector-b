@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+﻿import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,6 +12,7 @@ const expectedTables = [
   'category_tags', 'video_categories', 'video_tags', 'comments', 'comment_likes',
   'interactions', 'saves', 'reports', 'watch_history', 'telemetry',
   'site_appearance_settings', 'subscriptions', 'webhook_events', 'admin_activities',
+  'speakers', 'images', 'speaker_photos', 'quotes', 'quote_tags', 'corrections',
 ]
 const expectedIndexes = [
   'user_billing_stripe_customer_uidx', 'user_billing_tier_idx',
@@ -19,6 +20,7 @@ const expectedIndexes = [
   'comments_video_parent_created_id_idx', 'watch_history_user_watched_at_idx',
   'telemetry_last_activity_at_idx', 'subscriptions_stripe_customer_id_idx',
   'videos_title_trgm_idx', 'videos_description_trgm_idx', 'categories_name_trgm_idx', 'tags_name_trgm_idx',
+  'quotes_one_published_lead_uidx', 'videos_quote_id_uidx', 'speaker_photos_one_default_uidx',
 ]
 const expectedDeleteRules = [
   ['comments', 'video_id', 'CASCADE'], ['comments', 'user_id', 'CASCADE'],
@@ -29,6 +31,9 @@ const expectedDeleteRules = [
   ['watch_history', 'user_id', 'CASCADE'], ['watch_history', 'video_id', 'CASCADE'],
   ['telemetry', 'video_id', 'CASCADE'],
   ['site_appearance_settings', 'updated_by', 'SET NULL'],
+  ['speaker_photos', 'speaker_id', 'NO ACTION'], ['speaker_photos', 'image_id', 'NO ACTION'],
+  ['quote_tags', 'quote_id', 'CASCADE'], ['quote_tags', 'tag_id', 'CASCADE'],
+  ['videos', 'quote_id', 'SET NULL'],
 ]
 
 const client = await getPool().connect()
@@ -68,6 +73,15 @@ try {
   const indexes = await client.query(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public'`)
   const indexNames = new Set(indexes.rows.map((row) => row.indexname))
   for (const index of expectedIndexes) check(indexNames.has(index), `index exists: ${index}`)
+  const leadIndex = await client.query(`SELECT indexdef FROM pg_indexes WHERE indexname='quotes_one_published_lead_uidx'`)
+  check(leadIndex.rows[0]?.indexdef?.includes("status = 'published'") && leadIndex.rows[0]?.indexdef?.includes('is_lead'), 'only one published lead is indexed')
+  const postLink = await client.query(`
+    SELECT tc.constraint_name, rc.delete_rule
+    FROM information_schema.table_constraints tc
+    JOIN information_schema.referential_constraints rc USING (constraint_catalog,constraint_schema,constraint_name)
+    WHERE tc.table_schema='public' AND tc.table_name='videos' AND tc.constraint_name='videos_quote_id_fkey'
+  `)
+  check(postLink.rows[0]?.delete_rule === 'SET NULL', 'video post link detaches when a post is deleted')
   const trigramExtension = await client.query(`SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_trgm') AS installed`)
   check(trigramExtension.rows[0].installed === true, 'pg_trgm extension is installed')
   const stripeIndex = await client.query(`
@@ -86,6 +100,8 @@ try {
   for (const column of ['user.id','session.id','account.id','verification.id','session.userId','account.userId']) {
     check(authColumnMap.get(column)?.data_type === 'text', `${column} is TEXT`)
   }
+  const draftColumns = await client.query(`SELECT column_name,is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='quotes' AND column_name=ANY($1::text[])`, [['headline','quote_original','original_lang','context','speaker_id','category_id']])
+  check(draftColumns.rows.length === 6 && draftColumns.rows.every((row) => row.is_nullable === 'YES'), 'draft post fields may be incomplete')
   for (const field of ['role','age','gender','country','isActive','billing']) check(authColumnMap.has(`user.${field}`), `Better Auth user field exists: ${field}`)
 
   await client.query('BEGIN')
@@ -121,6 +137,7 @@ try {
   const likeId = generateId()
   const reportId = generateId()
   const telemetryId = generateId()
+  const appearanceId = 'global'
 
   await insertUser(userId, `schema-${userId}@example.invalid`)
   await insertUser(reviewerId, `schema-${reviewerId}@example.invalid`)
@@ -146,7 +163,8 @@ try {
   await client.query('INSERT INTO comment_likes (id,comment_id,user_id) VALUES ($1,$2,$3)', [likeId, replyId, userId])
   await expectConstraintFailure('INSERT INTO comment_likes (id,comment_id,user_id) VALUES ($1,$2,$3)', [generateId(), replyId, userId])
   await client.query('INSERT INTO reports (id,user_id,video_id,reviewed_by) VALUES ($1,$2,$3,$4)', [reportId, userId, videoId, reviewerId])
-  await client.query('INSERT INTO site_appearance_settings (id,updated_by) VALUES (\'global\',$1)', [reviewerId])
+  const appearanceUpdate = await client.query('UPDATE site_appearance_settings SET updated_by=$1 WHERE id=$2', [reviewerId, appearanceId])
+  if (appearanceUpdate.rowCount === 0) await client.query('INSERT INTO site_appearance_settings (id,updated_by) VALUES ($1,$2)', [appearanceId, reviewerId])
   await expectConstraintFailure('INSERT INTO reports (id,user_id,video_id) VALUES ($1,$2,$3)', [generateId(), userId, videoId])
   const saveId = generateId()
   await client.query('INSERT INTO saves (id,user_id,video_id) VALUES ($1,$2,$3)', [saveId, userId, videoId])
@@ -191,7 +209,7 @@ try {
   check(Number(authCascadeCheck.rows[0].remaining) === 0, 'Better Auth sessions and accounts cascade with user deletion')
 
   await client.query('DELETE FROM "user" WHERE id=$1', [reviewerId])
-  const setNullCheck = await client.query('SELECT (SELECT reviewed_by FROM reports WHERE id=$1) AS reviewer, (SELECT user_id FROM telemetry WHERE id=$2) AS telemetry_user, (SELECT updated_by FROM site_appearance_settings WHERE id=\'global\') AS appearance_user', [reportId, telemetryId])
+  const setNullCheck = await client.query('SELECT (SELECT reviewed_by FROM reports WHERE id=$1) AS reviewer, (SELECT user_id FROM telemetry WHERE id=$2) AS telemetry_user, (SELECT updated_by FROM site_appearance_settings WHERE id=$3) AS appearance_user', [reportId, telemetryId, appearanceId])
   check(setNullCheck.rows[0].reviewer === null && setNullCheck.rows[0].telemetry_user === null, 'optional reviewer and telemetry user references are set null')
   check(setNullCheck.rows[0].appearance_user === null, 'appearance updated_by is set null when its user is deleted')
 
@@ -202,7 +220,7 @@ try {
 
   // Tamper a disposable copy and exercise the same checksum verifier used by db:migrate.
   const originalMigration = await readFile(path.join(migrationDir, '0001_better_auth.sql'), 'utf8')
-  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'realx-migration-tamper-'))
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'VECTOR-migration-tamper-'))
   try {
     const tempFile = path.join(tempDir, '0001_better_auth.sql')
     const changed = `${originalMigration}\n-- tampered test copy\n`
@@ -228,3 +246,4 @@ try {
 }
 
 console.log(`PostgreSQL schema verification passed (${assertionCount} assertions; transaction rolled back).`)
+

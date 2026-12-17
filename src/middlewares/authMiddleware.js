@@ -1,4 +1,4 @@
-// realx-server/src/middlewares/authMiddleware.js
+﻿// VECTOR-server/src/middlewares/authMiddleware.js
 import { getAuth } from "../config/betterAuth.js";
 import { fromNodeHeaders } from "better-auth/node";
 
@@ -44,9 +44,9 @@ export const requireRole = (role) => {
 // ---- Admin roles (server mirror of frontend src/lib/auth/roles.js) ----------
 // Centralized server-side authorization definition: verifyAdmin is built on
 // requireRole with this list's canonical role, and the premium entitlement
-// service consumes the same list — so the Admin Premium bypass can never
+// service consumes the same list â€” so the Admin Premium bypass can never
 // drift from actual admin authorization. Keep in sync with the frontend
-// ADMIN_ROLES (separate runtime — manual mirror, see the frontend roles.js).
+// ADMIN_ROLES (separate runtime â€” manual mirror, see the frontend roles.js).
 export const ADMIN_ROLES = ["admin"];
 
 export const isAdminRole = (role) =>

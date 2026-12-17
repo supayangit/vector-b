@@ -12,8 +12,18 @@ import { findAvailableNumericSlug } from '../../services/admin/video/utils.js'
 import { streamVideoProcessing } from '../../services/admin/video/videoProcessingStream.js'
 import { recordActivity } from '../../services/admin/activity.service.js'
 import fs from 'fs'
+import { linkVideoToPost as linkVideoToPostService, unlinkVideoFromPost as unlinkVideoFromPostService } from '../../services/admin/postService.js'
 
-const sendError = (res, error, message) => res.status(error.statusCode || error.status || 500).json({
+const removeStagedUpload = async (filePath) => {
+	if (!filePath) return
+	try {
+		await fs.promises.unlink(filePath)
+	} catch (error) {
+		if (error?.code !== 'ENOENT') console.error('[AdminVideos] Failed to remove staged upload:', error.message)
+	}
+}
+
+const sendError = (res, error, message) => res.status(error.statusCode || error.status || (error.code === '23505' ? 409 : error.code === '23503' || error.code === '22P02' ? 400 : 500)).json({
 	success: false,
 	message: error.message || message,
 })
@@ -52,6 +62,26 @@ export const getVideo = async (req, res) => {
 		return res.status(200).json({ success: true, data: video })
 	} catch (error) {
 		return sendError(res, error, 'Failed to fetch admin video')
+	}
+}
+
+export const linkVideoToPost = async (req, res) => {
+	try {
+		const result = await linkVideoToPostService(req.params.id, req.body?.quoteId)
+		if (!result) return res.status(404).json({ success: false, message: 'Video or post not found' })
+		return res.status(200).json({ success: true, data: result, message: 'Video linked to post' })
+	} catch (error) {
+		return sendError(res, error, 'Failed to link video to post')
+	}
+}
+
+export const unlinkVideoFromPost = async (req, res) => {
+	try {
+		const result = await unlinkVideoFromPostService(req.params.id)
+		if (!result) return res.status(404).json({ success: false, message: 'Video not found' })
+		return res.status(200).json({ success: true, data: result, message: 'Video unlinked from post' })
+	} catch (error) {
+		return sendError(res, error, 'Failed to unlink video from post')
 	}
 }
 
@@ -156,7 +186,7 @@ export const uploadRawVideo = async (req, res) => {
 
 		if (!uploaderId) {
 			// Clean up the file we already wrote to disk since we're rejecting the request
-			if (req.file?.path) fs.unlink(req.file.path, () => {})
+			await removeStagedUpload(req.file?.path)
 			return res.status(401).json({
 				success: false,
 				message: 'User not authenticated',
@@ -192,7 +222,7 @@ export const uploadRawVideo = async (req, res) => {
 	} catch (error) {
 		// Validation errors from the service (missing title/category/file)
 		// carry a statusCode; anything else is a genuine server error.
-		if (req.file?.path) fs.unlink(req.file.path, () => {})
+		await removeStagedUpload(req.file?.path)
 		console.error('[Admin Video Controller] Error uploading raw video:', error)
 		return res.status(error.statusCode || 500).json({
 			success: false,

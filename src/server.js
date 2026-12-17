@@ -1,4 +1,4 @@
-import app from "./app.js";
+﻿import app from "./app.js";
 import { closePool, testDatabaseConnectionWithRetry } from "./config/pg.js";
 import {
   startStaleProcessingRecovery,
@@ -28,12 +28,12 @@ const startServer = async () => {
   console.log('[postgres] Connection verified');
 
   // Reconcile videos stuck in "processing" (lost Redis data, crash between
-  // the PostgreSQL status update and enqueue, missed final DB write) — see
+  // the PostgreSQL status update and enqueue, missed final DB write) â€” see
   // staleProcessingRecovery.js.
   startStaleProcessingRecovery();
 
   httpServer = app.listen(PORT, () => {
-    console.log(`RealX server running on port ${PORT}`);
+    console.log(`VECTOR server running on port ${PORT}`);
     console.log(`Environment: ${NODE_ENV}`);
     console.log(`Redis: ${describeRedisUrl(REDIS_URL)}`);
   });
@@ -46,16 +46,16 @@ const startServer = async () => {
  */
 export const shutdown = async (signal) => {
   logSignal("API", signal, { phase: "shutdown-requested" });
-  console.log(`${signal} received — shutting down the API gracefully`);
+  console.log(`${signal} received â€” shutting down the API gracefully`);
   try {
     stopStaleProcessingRecovery();
     // End SSE cleanup streams first (same rationale as the processing
-    // streams below — a live stream must not hold httpServer.close() open
+    // streams below â€” a live stream must not hold httpServer.close() open
     // until its 10-minute lifetime cap).
     await closeAllCleanupStreams();
     // End SSE processing streams BEFORE closing the HTTP server: close()
     // waits for open connections to finish, and a live event stream would
-    // keep it hanging until its (minutes-long) lifetime cap elapsed — far
+    // keep it hanging until its (minutes-long) lifetime cap elapsed â€” far
     // past the platform's SIGTERM window. Ends each stream with its final
     // event; clients fall back to the thumbnail poll loop. (A no-op when
     // nobody was watching, and also closes the lazily created shared
@@ -109,3 +109,4 @@ startServer().catch((error) => {
   logCrash("API", "startup-failure", error, { phase: "boot" });
   closePool().finally(() => process.exit(1));
 });
+

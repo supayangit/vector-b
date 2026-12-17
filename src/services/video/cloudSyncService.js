@@ -1,4 +1,4 @@
-// Cloud sync orchestration — Milestone 3
+﻿// Cloud sync orchestration â€” Milestone 3
 //
 // Runs after hlsService.js finishes the local HLS + poster pipeline for a
 // video: pushes the finished output to cloud object storage, swaps the
@@ -22,7 +22,7 @@ import { CDN_BASE_URL } from '../../config/env.js'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-// src/services/video -> src -> realx-server -> uploads/hls | uploads/posters
+// src/services/video -> src -> VECTOR-server -> uploads/hls | uploads/posters
 const HLS_ROOT_DIR = path.join(__dirname, '..', '..', '..', 'uploads', 'hls')
 const POSTER_ROOT_DIR = path.join(__dirname, '..', '..', '..', 'uploads', 'posters')
 
@@ -80,10 +80,10 @@ export const syncVideoToCloud = async (videoId) => {
 		).map((filename) => `${postersCdnBase}/${filename}`)
 
 		// Thumbnail kind decides which URL wins after sync:
-	//   'generated' → the generated default poster (existing behavior)
-	//   'composite' → the portrait 3-frame composite uploaded with the
+	//   'generated' â†’ the generated default poster (existing behavior)
+	//   'composite' â†’ the portrait 3-frame composite uploaded with the
 	//                 posters directory (composite.jpg rides the dir walk)
-	//   'custom'    → whatever admin-assigned URL is on the doc — never
+	//   'custom'    â†’ whatever admin-assigned URL is on the doc â€” never
 	//                 overwritten by sync
 	// Legacy docs without thumbnailKind behave exactly as before.
 	const thumbnailKind = existingVideo.thumbnailKind || 'generated'
@@ -101,10 +101,10 @@ export const syncVideoToCloud = async (videoId) => {
 		spriteSheetUrl: `${hlsCdnBase}/sprite.jpg`, vttUrl: `${hlsCdnBase}/thumbnails.vtt`,
 	})
 
-		// All objects uploaded and the Video's URLs are repointed at the CDN —
+		// All objects uploaded and the Video's URLs are repointed at the CDN â€”
 		// only NOW may the UI claim "synced". When cloud sync is disabled the
 		// early-return above leaves the stage at 'processed', which stays the
-		// terminal UI state — no fabricated cloud-upload success.
+		// terminal UI state â€” no fabricated cloud-upload success.
 		await updateVideoFields(videoId, { processingStage: 'synced' }).catch(
 			(dbErr) => console.error(`[cloudSync] Failed to set synced stage for ${videoId}:`, dbErr)
 		)
@@ -119,3 +119,4 @@ export const syncVideoToCloud = async (videoId) => {
 }
 
 export default { syncVideoToCloud }
+

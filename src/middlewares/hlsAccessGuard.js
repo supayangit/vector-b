@@ -10,7 +10,7 @@
 // is cached in memory for 60s — a premium stream costs one DB read per
 // minute per video, everything else hits the cache.
 
-import { getVideoById } from '../repositories/videoRepository.js'
+import { getPublicVideoAvailabilityById } from '../repositories/videoRepository.js'
 import { isValidId } from '../utils/id.js'
 import { isHlsTokenConfigured, verifyHlsToken } from '../services/billing/tokenService.js'
 
@@ -19,22 +19,24 @@ const accessCache = new Map() // videoId -> { isPremium, at }
 
 const getVideoAccess = async (videoId) => {
   const cached = accessCache.get(videoId)
-  if (cached && Date.now() - cached.at < ACCESS_CACHE_TTL_MS) return cached
-
-  let isPremium = false
+  let doc = null
   try {
-    const doc = await getVideoById(videoId.toLowerCase())
-    isPremium = Boolean(doc?.isPremium)
+    // Visibility is checked on every request so retracting a linked post
+    // takes effect immediately; only the premium bit remains short-lived.
+    doc = await getPublicVideoAvailabilityById(videoId.toLowerCase())
   } catch (error) {
     // Lookup failure = deny for the premium check below (fail closed), but
     // the cache entry keeps the failure from hammering the DB.
     console.error(`[HLS-GUARD] video lookup failed id=${videoId}: ${error?.message}`)
-    isPremium = false
+    doc = null
   }
-
+  if (!doc) return { isPremium: false, available: false }
+  const isPremium = cached && Date.now() - cached.at < ACCESS_CACHE_TTL_MS
+    ? cached.isPremium
+    : Boolean(doc.isPremium)
   const entry = { isPremium, at: Date.now() }
   accessCache.set(videoId, entry)
-  return entry
+  return { ...entry, available: true }
 }
 
 /** Test/diagnostic hook: drops cached premium lookups. */
@@ -50,7 +52,8 @@ export const hlsAccessGuard = async (req, res, next) => {
     const videoId = req.path.split('/')[1]
     if (!videoId || !isValidId(videoId.toLowerCase())) return next()
 
-    const { isPremium } = await getVideoAccess(videoId)
+    const { isPremium, available } = await getVideoAccess(videoId)
+    if (!available) return res.status(404).json({ success: false, message: 'Video not found' })
     if (!isPremium) return next()
 
     // Premium stream — fail closed if token signing isn't configured.

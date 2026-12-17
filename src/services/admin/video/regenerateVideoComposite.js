@@ -1,7 +1,7 @@
-// Admin portrait-composite thumbnail regeneration.
+﻿// Admin portrait-composite thumbnail regeneration.
 //
 // Regenerates the 3-frame 16:9 composite poster for a portrait/narrow video
-// with admin-chosen source timestamps. Uses the shared composite service —
+// with admin-chosen source timestamps. Uses the shared composite service â€”
 // the raw source is resolved through the SAME durable raw-file mechanism the
 // transcode worker uses (local uploads/raw file, else download the recorded
 // rawFileUrl from R2), so regeneration keeps working after local staging is
@@ -21,8 +21,8 @@ import { deleteStorageObjects, downloadFileFromStorage, uploadFile } from '../..
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-// services/admin/video → realx-server → uploads/posters (mirrors
-// videoCleanupService.js, NOT the cloudSyncService layout — this file is
+// services/admin/video â†’ VECTOR-server â†’ uploads/posters (mirrors
+// videoCleanupService.js, NOT the cloudSyncService layout â€” this file is
 // 4 levels deep under src/).
 const POSTERS_ROOT_DIR = path.join(__dirname, '..', '..', '..', '..', 'uploads', 'posters')
 const RAW_DIR = path.join(__dirname, '..', '..', '..', '..', 'uploads', 'raw')
@@ -112,7 +112,7 @@ export const regenerateVideoComposite = async (id, compositePayload) => {
   const source = await resolveRawSource(video)
   if (!source) {
     throw Object.assign(
-      new Error('Original video file is not available locally or in durable storage — composite cannot be regenerated'),
+      new Error('Original video file is not available locally or in durable storage â€” composite cannot be regenerated'),
       { statusCode: 409 }
     )
   }
@@ -184,3 +184,4 @@ export const regenerateVideoComposite = async (id, compositePayload) => {
 }
 
 export default { validateCompositePayload, regenerateVideoComposite }
+
