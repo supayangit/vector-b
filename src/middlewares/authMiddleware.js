@@ -30,8 +30,9 @@ export const requireAuth = async (req, res, next) => {
 
 //Role-based authorization guard
 export const requireRole = (role) => {
+  const allowedRoles = (Array.isArray(role) ? role : [role]).map((value) => String(value || "").toLowerCase());
   return (req, res, next) => {
-    if (!req.user || req.user.role !== role) {
+    if (!req.user || !allowedRoles.includes(String(req.user.role || "").toLowerCase())) {
       return res.status(403).json({
         success: false,
         message: "Forbidden: Insufficient privileges.",
@@ -47,7 +48,7 @@ export const requireRole = (role) => {
 // service consumes the same list â€” so the Admin Premium bypass can never
 // drift from actual admin authorization. Keep in sync with the frontend
 // ADMIN_ROLES (separate runtime â€” manual mirror, see the frontend roles.js).
-export const ADMIN_ROLES = ["admin"];
+export const ADMIN_ROLES = ["admin", "administrator", "superadmin"];
 
 export const isAdminRole = (role) =>
   ADMIN_ROLES.includes(String(role || "").toLowerCase());

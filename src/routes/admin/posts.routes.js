@@ -1,8 +1,8 @@
 import express from 'express'
 import multer from 'multer'
 import {
-  addCorrection, createPost, createSpeaker, deletePost, getPost, listPosts, listSpeakers,
-  listSpeakerPhotos, publishPost, retractPost, updatePost, uploadImage, uploadSpeakerPhoto,
+  addCorrection, createPost, createSpeaker, deletePost, deleteSpeaker, deleteSpeakerPhoto, getPost, listPosts, listSpeakers,
+  listSpeakerPhotos, publishPost, retractPost, setSpeakerDefaultPhoto, updatePost, updateSpeaker, uploadImage, uploadSpeakerPhoto,
 } from '../../controllers/admin/post.controller.js'
 
 const router = express.Router()
@@ -35,6 +35,10 @@ router.delete('/posts/:id', deletePost)
 
 router.get('/speakers', listSpeakers)
 router.post('/speakers', createSpeaker)
+router.patch('/speakers/:id', updateSpeaker)
+router.delete('/speakers/:id', deleteSpeaker)
+router.put('/speakers/:id/photos/:imageId/default', setSpeakerDefaultPhoto)
+router.delete('/speakers/:id/photos/:imageId', deleteSpeakerPhoto)
 router.get('/speakers/:id/photos', listSpeakerPhotos)
 router.post('/speakers/:id/photos', parseImage('image'), uploadSpeakerPhoto)
 router.post('/images/context', parseImage('image'), uploadImage('context'))

@@ -28,7 +28,7 @@ export const getQuotes = async (req, res) => {
       q: q || null,
     })
 
-    return res.status(200).json({ success: true, data: result.quotes, pagination: result.pagination })
+    return res.status(200).json({ success: true, data: result.quotes, pagination: result.pagination, speakerProfile: result.speakerProfile })
   } catch {
     return res.status(500).json({ success: false, message: 'Server error while fetching quotes' })
   }

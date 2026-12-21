@@ -8,9 +8,9 @@ const imageObject = (alias) => `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE jso
   'license', ${alias}.license, 'mimeType', ${alias}.mime_type, 'width', ${alias}.width, 'height', ${alias}.height
 ) END`
 
-const POST_SELECT = `SELECT q.id, q.slug, q.headline, q.quote_original AS original_quote,
+const POST_SELECT = `SELECT q.id, q.slug, q.slug_manually_edited AS "slugManuallyEdited", q.headline, q.quote_original AS original_quote,
   q.quote_translated AS translated_quote, q.original_lang AS language, q.context,
-  q.speaker_id AS "speakerId", jsonb_build_object('id',s.id,'slug',s.slug,'name',s.name,'name_bn',s.name_bn,'role',q.speaker_role) AS speaker,
+  q.speaker_id AS "speakerId", jsonb_build_object('id',s.id,'slug',s.slug,'name',s.name,'name_bn',s.name_bn,'role',q.speaker_role,'canonicalRole',s.role) AS speaker,
   q.speaker_role AS "speakerRole", q.category_id AS "categoryId", jsonb_build_object('id',c.id,'slug',c.slug,'name',c.name) AS category,
   COALESCE(tag_data.tags,'[]'::jsonb) AS tags,
   ${imageObject('si')} AS speaker_photo, ${imageObject('ci')} AS context_photo, ${imageObject('cardi')} AS card_image,
@@ -61,8 +61,8 @@ export const listAdminPosts = async ({ page = 1, limit = 20, search = '', status
 
 export const getAdminPostById = async (id, executor) => rowResult(await q(executor, `${POST_SELECT} WHERE q.id=$1::uuid LIMIT 1`, [id]))
 
-const POST_COLUMNS = ['slug','headline','quote_original','quote_translated','original_lang','context','speaker_id','speaker_role','category_id','speaker_photo_id','context_image_id','context_caption','card_image_id','said_at','said_where','source_url','source_type','archive_url','verification','checked_by','status','is_lead','published_at']
-const POST_KEYS = ['slug','headline','originalQuote','translatedQuote','language','context','speakerId','speakerRole','categoryId','speakerPhotoId','contextImageId','contextCaption','cardImageId','saidAt','saidWhere','sourceUrl','sourceType','archiveUrl','verification','checkedBy','status','isLead','publishedAt']
+const POST_COLUMNS = ['slug','slug_manually_edited','headline','quote_original','quote_translated','original_lang','context','speaker_id','speaker_role','category_id','speaker_photo_id','context_image_id','context_caption','card_image_id','said_at','said_where','source_url','source_type','archive_url','verification','checked_by','status','is_lead','published_at']
+const POST_KEYS = ['slug','slugManuallyEdited','headline','originalQuote','translatedQuote','language','context','speakerId','speakerRole','categoryId','speakerPhotoId','contextImageId','contextCaption','cardImageId','saidAt','saidWhere','sourceUrl','sourceType','archiveUrl','verification','checkedBy','status','isLead','publishedAt']
 
 export const savePost = async (data, executor, id = null) => {
   const values = POST_KEYS.map((key) => data[key] ?? null)
@@ -81,7 +81,7 @@ export const savePost = async (data, executor, id = null) => {
 }
 
 export const lockPost = async (id, executor) => rowResult(await q(executor,
-  'SELECT id,slug,status,is_lead,verification,speaker_id,speaker_role,category_id,speaker_photo_id,context_image_id,headline,quote_original,quote_translated,original_lang,context,context_caption,card_image_id,said_at,said_where,source_url,source_type,archive_url,checked_by,published_at FROM quotes WHERE id=$1::uuid FOR UPDATE', [id]))
+  'SELECT id,slug,slug_manually_edited,status,is_lead,verification,speaker_id,speaker_role,category_id,speaker_photo_id,context_image_id,headline,quote_original,quote_translated,original_lang,context,context_caption,card_image_id,said_at,said_where,source_url,source_type,archive_url,checked_by,published_at FROM quotes WHERE id=$1::uuid FOR UPDATE', [id]))
 
 export const setPostStatus = async (id, { status, publishedAt, isLead }, executor) => {
   const result = await q(executor, `UPDATE quotes SET status=$2,published_at=$3,is_lead=$4,updated_at=now() WHERE id=$1::uuid RETURNING id`,
@@ -100,15 +100,19 @@ export const deleteDraftPost = async (id, executor) => {
 export const addPostCorrection = async (id, note, executor) => rowResult(await q(executor,
   'INSERT INTO corrections(quote_id,note) SELECT id,$2 FROM quotes WHERE id=$1::uuid RETURNING id,quote_id AS "postId",note,created_at AS "createdAt"', [id, note]))
 
-export const listAdminSpeakers = async ({ search = '' } = {}, executor) => {
+export const listAdminSpeakers = async ({ search = '', page = 1, limit = 100 } = {}, executor) => {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1)
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 100))
   const values = []
   const filter = search ? (values.push(`%${String(search).trim().replace(/[\\%_]/g, '\\$&')}%`), `WHERE s.name ILIKE $1 ESCAPE '\\' OR s.name_bn ILIKE $1 ESCAPE '\\' OR s.slug ILIKE $1 ESCAPE '\\'`) : ''
+  const count = await q(executor, `SELECT count(*)::int AS total FROM speakers s ${filter}`, values)
   const result = await q(executor, `SELECT s.id,s.slug,s.name,s.name_bn AS "nameBn",s.role,s.created_at AS "createdAt",
     COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'key',i.r2_key,'alt',i.alt_text,'credit',i.credit,'width',i.width,'height',i.height,'isDefault',sp.is_default)
       ORDER BY sp.is_default DESC,sp.created_at,i.id) FILTER (WHERE i.id IS NOT NULL),'[]'::jsonb) AS photos
     FROM speakers s LEFT JOIN speaker_photos sp ON sp.speaker_id=s.id LEFT JOIN images i ON i.id=sp.image_id
-    ${filter} GROUP BY s.id ORDER BY lower(s.name),s.id`, values)
-  return result.rows
+    ${filter} GROUP BY s.id ORDER BY lower(s.name),s.id LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+  [...values, safeLimit, (safePage - 1) * safeLimit])
+  return { speakers: result.rows, total: count.rows[0].total, page: safePage, limit: safeLimit }
 }
 
 export const createAdminSpeaker = async ({ id, slug, name, nameBn, role }, executor) => rowResult(await q(executor,
@@ -116,6 +120,18 @@ export const createAdminSpeaker = async ({ id, slug, name, nameBn, role }, execu
   [id, slug, name, nameBn || null, role || null]))
 
 export const getSpeakerById = async (id, executor) => rowResult(await q(executor, 'SELECT id,slug,name,name_bn AS "nameBn",role FROM speakers WHERE id=$1::uuid', [id]))
+
+export const updateAdminSpeaker = async ({ id, slug, name, nameBn, role }, executor) => rowResult(await q(executor,
+  'UPDATE speakers SET slug=$2,name=$3,name_bn=$4,role=$5 WHERE id=$1::uuid RETURNING id,slug,name,name_bn AS "nameBn",role,created_at AS "createdAt"',
+  [id, slug, name, nameBn || null, role || null]))
+
+export const deleteAdminSpeakerIfUnused = async (id, executor) => {
+  const used = await q(executor, 'SELECT 1 FROM quotes WHERE speaker_id=$1::uuid LIMIT 1', [id])
+  if (used.rows.length) return { blocked: true }
+  await q(executor, 'DELETE FROM speaker_photos WHERE speaker_id=$1::uuid', [id])
+  const result = await q(executor, 'DELETE FROM speakers WHERE id=$1::uuid RETURNING id', [id])
+  return result.rows[0] ? { deleted: true } : null
+}
 
 export const listSpeakerPhotos = async (speakerId, executor) => {
   const result = await q(executor, `SELECT i.id,i.r2_key AS "key",i.mime_type AS "mimeType",i.width,i.height,i.alt_text AS alt,
@@ -130,8 +146,42 @@ export const insertImage = async ({ id, key, mimeType, width, height, alt, credi
   [id, key, mimeType, width, height, alt, credit, license || null]))
 
 export const attachSpeakerPhoto = async (speakerId, imageId, isDefault, executor) => {
+  await q(executor, 'SELECT id FROM speakers WHERE id=$1::uuid FOR UPDATE', [speakerId])
   if (isDefault) await q(executor, 'UPDATE speaker_photos SET is_default=false WHERE speaker_id=$1::uuid', [speakerId])
   await q(executor, 'INSERT INTO speaker_photos(speaker_id,image_id,is_default) VALUES($1::uuid,$2::uuid,$3)', [speakerId, imageId, isDefault])
+}
+
+export const setSpeakerDefaultPhoto = async (speakerId, imageId, executor) => {
+  const speaker = await q(executor, 'SELECT id FROM speakers WHERE id=$1::uuid FOR UPDATE', [speakerId])
+  if (!speaker.rows.length) return false
+  const owned = await q(executor, 'SELECT 1 FROM speaker_photos WHERE speaker_id=$1::uuid AND image_id=$2::uuid', [speakerId, imageId])
+  if (!owned.rows.length) return false
+  await q(executor, 'UPDATE speaker_photos SET is_default=false WHERE speaker_id=$1::uuid', [speakerId])
+  await q(executor, 'UPDATE speaker_photos SET is_default=true WHERE speaker_id=$1::uuid AND image_id=$2::uuid', [speakerId, imageId])
+  return true
+}
+
+export const deleteSpeakerPhoto = async (speakerId, imageId, executor) => {
+  const speaker = await q(executor, 'SELECT id FROM speakers WHERE id=$1::uuid FOR UPDATE', [speakerId])
+  if (!speaker.rows.length) return null
+  const photo = await q(executor, 'SELECT is_default AS "isDefault" FROM speaker_photos WHERE speaker_id=$1::uuid AND image_id=$2::uuid FOR UPDATE', [speakerId, imageId])
+  if (!photo.rows.length) return null
+  const quoteUse = await q(executor, 'SELECT 1 FROM quotes WHERE speaker_photo_id=$1::uuid LIMIT 1', [imageId])
+  if (quoteUse.rows.length) return { blocked: true }
+
+  await q(executor, 'DELETE FROM speaker_photos WHERE speaker_id=$1::uuid AND image_id=$2::uuid', [speakerId, imageId])
+  let defaultPhotoId = null
+  if (photo.rows[0].isDefault) {
+    await q(executor, 'UPDATE speaker_photos SET is_default=false WHERE speaker_id=$1::uuid', [speakerId])
+    const fallback = await q(executor, `SELECT image_id AS id FROM speaker_photos WHERE speaker_id=$1::uuid
+      ORDER BY created_at DESC,image_id DESC LIMIT 1`, [speakerId])
+    defaultPhotoId = fallback.rows[0]?.id || null
+    if (defaultPhotoId) await q(executor, 'UPDATE speaker_photos SET is_default=true WHERE speaker_id=$1::uuid AND image_id=$2::uuid', [speakerId, defaultPhotoId])
+  } else {
+    const currentDefault = await q(executor, 'SELECT image_id AS id FROM speaker_photos WHERE speaker_id=$1::uuid AND is_default=true LIMIT 1', [speakerId])
+    defaultPhotoId = currentDefault.rows[0]?.id || null
+  }
+  return { deletedPhotoId: imageId, wasDefault: photo.rows[0].isDefault, defaultPhotoId }
 }
 
 export const setVideoQuoteId = async (videoId, quoteId, executor) => {
@@ -145,4 +195,5 @@ export const getLinkedVideo = async (quoteId, executor) => rowResult(await q(exe
 export const getVideoPostLink = async (videoId, executor) => rowResult(await q(executor,
   `SELECT v.quote_id AS "quoteId",q.slug,q.headline,q.status FROM videos v LEFT JOIN quotes q ON q.id=v.quote_id WHERE v.id=$1`, [videoId]))
 
-export const getExistingPostSlug = async (slug, executor) => rowResult(await q(executor, 'SELECT id FROM quotes WHERE slug=$1', [slug]))
+export const getExistingPostSlug = async (slug, executor, exceptId = null) => rowResult(await q(executor,
+  'SELECT id FROM quotes WHERE slug=$1 AND ($2::uuid IS NULL OR id<>$2::uuid) LIMIT 1', [slug, exceptId]))

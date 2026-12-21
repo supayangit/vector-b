@@ -1,5 +1,5 @@
 import { CDN_BASE_URL } from '../config/env.js'
-import { getLeadQuoteSlug, getPublicQuoteBySlug, listPublishedQuotes } from '../repositories/quoteRepository.js'
+import { getLeadQuoteSlug, getPublicQuoteBySlug, getPublicSpeakerProfile as getPublicSpeakerProfileRow, listPublishedQuotes } from '../repositories/quoteRepository.js'
 
 const imageWithUrl = (image) => {
   if (!image) return null
@@ -17,11 +17,26 @@ const serializeQuote = (quote) => ({
   card_image: imageWithUrl(quote.card_image),
 })
 
+const serializeSpeakerProfile = (speaker) => {
+  if (!speaker) return null
+  const photos = speaker.photos.map(({ storageKey, ...photo }) => ({
+    ...photo,
+    url: storageKey && CDN_BASE_URL ? `${CDN_BASE_URL.replace(/\/+$/, '')}/${storageKey}` : null,
+  }))
+  return { slug: speaker.slug, name: speaker.name, nameBn: speaker.nameBn, role: speaker.role, photos }
+}
+
+export const getPublicSpeakerProfile = async (slug) => serializeSpeakerProfile(await getPublicSpeakerProfileRow(slug))
+
 export const getQuoteFeed = async ({ category = null, tag = null, speaker = null, q = null, limit = 12, page = 1 }) => {
-  const result = await listPublishedQuotes({ category, tag, speaker, q, limit, offset: (page - 1) * limit })
+  const [result, speakerProfile] = await Promise.all([
+    listPublishedQuotes({ category, tag, speaker, q, limit, offset: (page - 1) * limit }),
+    speaker ? getPublicSpeakerProfile(speaker) : null,
+  ])
   const totalPages = Math.ceil(result.total / limit)
   return {
     quotes: result.quotes.map(serializeQuote),
+    speakerProfile,
     pagination: {
       page,
       limit,

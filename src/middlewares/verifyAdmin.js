@@ -1,7 +1,7 @@
 // Admin Middleware
 // - verifyAdmin
-import {requireAuth, requireRole } from "./authMiddleware.js";
+import { ADMIN_ROLES, requireAuth, requireRole } from "./authMiddleware.js";
 
-export const verifyAdmin =[requireAuth, requireRole("admin")];
+export const verifyAdmin =[requireAuth, requireRole(ADMIN_ROLES)];
 
 export default verifyAdmin;

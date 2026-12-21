@@ -93,6 +93,34 @@ export const listPublishedQuotes = async ({ category, tag, speaker, q, limit, of
   return { quotes: itemsResult.rows, total: countResult.rows[0].total }
 }
 
+export const getPublicSpeakerProfile = async (slug) => {
+  const result = await query(`
+    SELECT s.slug,s.name,s.name_bn AS "nameBn",s.role,
+      sp.image_id AS "photoId",sp.is_default AS "isDefault",sp.created_at AS "photoCreatedAt",
+      i.r2_key AS "storageKey",i.alt_text AS alt,i.width,i.height
+    FROM speakers s
+    LEFT JOIN speaker_photos sp ON sp.speaker_id=s.id
+    LEFT JOIN images i ON i.id=sp.image_id
+    WHERE s.slug=$1 AND EXISTS (SELECT 1 FROM quotes q WHERE q.speaker_id=s.id AND q.status='published')
+    ORDER BY sp.is_default DESC NULLS LAST,sp.created_at DESC NULLS LAST,sp.image_id DESC NULLS LAST`, [slug])
+  if (!result.rows.length) return null
+  const first = result.rows[0]
+  const photos = result.rows.filter((row) => row.photoId).map((row) => ({
+    storageKey: row.storageKey,
+    alt: row.alt,
+    width: row.width,
+    height: row.height,
+    isDefault: row.isDefault,
+  }))
+  return {
+    slug: first.slug,
+    name: first.name,
+    nameBn: first.nameBn,
+    role: first.role,
+    photos,
+  }
+}
+
 export const getLeadQuoteSlug = async () => {
   const result = await query(`
     SELECT slug

@@ -4,6 +4,7 @@ import {
   getWatchHistoryVideosForUser,
   addOrUpdateWatchEntry,
 } from '../services/watchHistoryService.js';
+import { isAdminRole } from '../middlewares/authMiddleware.js'
 
 const getAuthenticatedUserId = (req) => {
   if (!req.user) return null;
@@ -42,7 +43,7 @@ export const getUserWatchHistory = async (req, res) => {
       return res.status(400).json({ success: false, message: 'userId is required' });
     }
 
-    if (requestedUserId !== authUserId && req.user?.role !== 'admin') {
+    if (requestedUserId !== authUserId && !isAdminRole(req.user?.role)) {
       return res.status(403).json({ success: false, message: 'Forbidden: You can only view your own watch history.' });
     }
 

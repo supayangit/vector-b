@@ -2,6 +2,7 @@ import { createComment as insertComment, getCommentById, deleteCommentWithReplie
 import { getVideoById, incrementVideoCounter } from '../../repositories/videoRepository.js'
 import { findUserById } from '../../repositories/userRepository.js'
 import { withTransaction } from '../../config/pg.js'
+import { isAdminRole } from '../../middlewares/authMiddleware.js'
 import { normalizeId, normalizeText, serviceError } from './commentValidation.js'
 
 export const createComment = async ({ videoId, userId, text, parentId = null }) => {
@@ -43,7 +44,7 @@ export const deleteComment = async ({ commentId, userId, userRole }) => {
   const video = await getVideoById(comment.videoId)
   const canDelete = String(comment.userId) === String(normalizedUserId)
     || String(video?.uploaderId) === String(normalizedUserId)
-    || userRole === 'admin' || userRole === 'moderator'
+    || isAdminRole(userRole) || userRole === 'moderator'
   if (!canDelete) throw serviceError('You are not authorized to delete this comment', 403)
   return withTransaction(async (client) => {
     const result = await deleteCommentWithReplies(normalizedCommentId, client)

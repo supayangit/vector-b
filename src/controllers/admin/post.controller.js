@@ -2,7 +2,8 @@ import {
   addCorrection as addCorrectionService, createPost as createPostService, createSpeaker as createSpeakerService,
   getPost as getPostService, listPosts as listPostsService, listSpeakers as listSpeakersService,
   publishPost as publishPostService, removeDraftPost as removeDraftPostService, retractPost as retractPostService,
-  speakerPhotos as speakerPhotosService, updatePost as updatePostService, uploadPostImage, uploadSpeakerPhoto as uploadSpeakerPhotoService,
+  makeSpeakerPhotoDefault as makeSpeakerPhotoDefaultService, removeSpeaker as removeSpeakerService, removeSpeakerPhoto as removeSpeakerPhotoService, speakerPhotos as speakerPhotosService, updatePost as updatePostService,
+  updateSpeaker as updateSpeakerService, uploadPostImage, uploadSpeakerPhoto as uploadSpeakerPhotoService,
 } from '../../services/admin/postService.js'
 
 const replyError = (res, error, fallback) => {
@@ -20,11 +21,11 @@ export const getPost = async (req, res) => {
   catch (e) { return replyError(res, e, 'Failed to get post') }
 }
 export const createPost = async (req, res) => {
-  try { const result = await createPostService(req.body); return res.status(201).json({ success: true, data: result }) }
+  try { const result = await createPostService(req.body, req.user?.role); return res.status(201).json({ success: true, data: result }) }
   catch (e) { return replyError(res, e, 'Failed to create post') }
 }
 export const updatePost = async (req, res) => {
-  try { const result = await updatePostService(req.params.id, req.body); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Post not found' }) }
+  try { const result = await updatePostService(req.params.id, req.body, req.user?.role); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Post not found' }) }
   catch (e) { return replyError(res, e, 'Failed to update post') }
 }
 export const publishPost = async (req, res) => {
@@ -44,12 +45,20 @@ export const addCorrection = async (req, res) => {
   catch (e) { return replyError(res, e, 'Failed to add correction') }
 }
 export const listSpeakers = async (req, res) => {
-  try { return res.json({ success: true, data: await listSpeakersService(req.query) }) }
+  try { const result = await listSpeakersService(req.query); return res.json({ success: true, data: result.speakers, pagination: { page: result.page, limit: result.limit, totalItems: result.total, totalPages: Math.ceil(result.total / result.limit) } }) }
   catch (e) { return replyError(res, e, 'Failed to list speakers') }
 }
 export const createSpeaker = async (req, res) => {
   try { return res.status(201).json({ success: true, data: await createSpeakerService(req.body) }) }
   catch (e) { return replyError(res, e, 'Failed to create speaker') }
+}
+export const updateSpeaker = async (req, res) => {
+  try { const result = await updateSpeakerService(req.params.id, req.body); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Speaker not found' }) }
+  catch (e) { return replyError(res, e, 'Failed to update speaker') }
+}
+export const deleteSpeaker = async (req, res) => {
+  try { const result = await removeSpeakerService(req.params.id); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Speaker not found' }) }
+  catch (e) { return replyError(res, e, 'Failed to delete speaker') }
 }
 export const listSpeakerPhotos = async (req, res) => {
   try { const result = await speakerPhotosService(req.params.id); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Speaker not found' }) }
@@ -58,6 +67,14 @@ export const listSpeakerPhotos = async (req, res) => {
 export const uploadSpeakerPhoto = async (req, res) => {
   try { return res.status(201).json({ success: true, data: await uploadSpeakerPhotoService(req.params.id, req.file, req.body) }) }
   catch (e) { return replyError(res, e, 'Failed to upload speaker photo') }
+}
+export const setSpeakerDefaultPhoto = async (req, res) => {
+  try { return res.json({ success: true, data: await makeSpeakerPhotoDefaultService(req.params.id, req.params.imageId) }) }
+  catch (e) { return replyError(res, e, 'Failed to set default speaker photo') }
+}
+export const deleteSpeakerPhoto = async (req, res) => {
+  try { return res.json({ success: true, data: await removeSpeakerPhotoService(req.params.id, req.params.imageId) }) }
+  catch (e) { return replyError(res, e, 'Failed to delete speaker photo') }
 }
 export const uploadImage = (kind) => async (req, res) => {
   try { return res.status(201).json({ success: true, data: await uploadPostImage(kind, req.file, req.body) }) }
