@@ -378,12 +378,12 @@ export const runDeleteVideoStorage = async (job) => {
 		}
 	}
 
-	if (video.status === 'processing') {
+	if (video.status === 'processing' || await hasLiveProcessingJob(video)) {
 		// Concurrency guard (worker-side re-check of the API guard): a purge
 		// was requested while the pipeline is live. Fail so BullMQ retries;
 		// the message tells the admin exactly what to do.
 		throw new Error(
-			'Video is currently processing â€” deletion was blocked to protect the live pipeline. Wait for processing to finish or fail, then retry.'
+			'Video still has a live processing job; deletion was blocked to protect the pipeline. Wait for processing to finish or fail, then retry.'
 		)
 	}
 

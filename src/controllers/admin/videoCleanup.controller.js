@@ -18,6 +18,7 @@ import {
 	getCleanupSnapshot,
 	streamCleanupProgress,
 } from '../../services/admin/video/cleanupProgressStream.js'
+import { hasLiveProcessingJob } from '../../services/admin/video/videoCleanupService.js'
 
 const VIDEO_ID_RE = /^[0-9a-fA-F]{24}$/
 // Cleanup job ids are "<action>-<videoId|bulk>" — colon-free by construction
@@ -45,11 +46,11 @@ export const requestVideoDeletion = async (req, res) => {
 		}
 
 		// Concurrency guard: a live transcode pipeline must never race a purge.
-		if (video.status === 'processing') {
+		if (video.status === 'processing' || await hasLiveProcessingJob(video)) {
 			return res.status(409).json({
 				success: false,
 				message:
-					'Video is currently processing — wait for processing to finish or fail, then delete.',
+					'Video still has a live processing job — wait for processing to finish or fail, then delete.',
 			})
 		}
 
