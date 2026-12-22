@@ -282,7 +282,9 @@ export const existsInStorage = async (cloudKey) => {
  * @returns {Promise<{ status: 'deleted'|'nothing_to_delete'|'partial', found: number, deleted: number, failed: Array<{key: string, code: string}> }>}
  */
 export const deleteVideoCloudStorage = async (videoId, { onProgress } = {}) => {
-	const prefix = buildVideoCloudPrefix(videoId)
+	// Keep the slash boundary so a purge can only match objects inside this
+	// video's directory, never a similarly prefixed key beside it.
+	const prefix = `${buildVideoCloudPrefix(videoId)}/`
 	const keys = await listStorageKeys(prefix)
 
 	if (!keys.length) {
