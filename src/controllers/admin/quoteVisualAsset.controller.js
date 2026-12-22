@@ -4,8 +4,21 @@ import {
 } from '../../services/image/quoteVisualAssetService.js'
 
 const fail = (res, error) => res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Visual asset request failed' })
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export const validateVisualAssetParams = (req, res, needsAsset = false) => {
+  const values = [['id', req.params?.id], ...(needsAsset ? [['assetId', req.params?.assetId]] : [])]
+  for (const [field, value] of values) {
+    if (!UUID_PATTERN.test(String(value || ''))) {
+      res.status(400).json({ success: false, message: `${field} must be a valid UUID` })
+      return false
+    }
+  }
+  return true
+}
 
 export const getVisualAssets = async (req, res) => {
+  if (!validateVisualAssetParams(req, res)) return
   try {
     const data = await listPostVisualAssets(req.params.id)
     return data ? res.json({ success: true, data }) : res.status(404).json({ success: false, message: 'Post not found' })
@@ -13,6 +26,7 @@ export const getVisualAssets = async (req, res) => {
 }
 
 export const generateSocialCards = async (req, res) => {
+  if (!validateVisualAssetParams(req, res)) return
   try {
     const data = await requestSocialCardGeneration(req.params.id, req.body?.templateId || 'all')
     return res.status(202).json({ success: true, data })
@@ -20,11 +34,13 @@ export const generateSocialCards = async (req, res) => {
 }
 
 export const generateFeedThumbnail = async (req, res) => {
+  if (!validateVisualAssetParams(req, res)) return
   try { return res.status(202).json({ success: true, data: await requestFeedThumbnailGeneration(req.params.id) }) }
   catch (error) { return fail(res, error) }
 }
 
 export const selectPrimaryCard = async (req, res) => {
+  if (!validateVisualAssetParams(req, res, true)) return
   try {
     const data = await selectPrimarySocialCard(req.params.id, req.params.assetId)
     return data ? res.json({ success: true, data }) : res.status(404).json({ success: false, message: 'Ready social card not found' })
@@ -32,6 +48,7 @@ export const selectPrimaryCard = async (req, res) => {
 }
 
 export const retryVisualAsset = async (req, res) => {
+  if (!validateVisualAssetParams(req, res, true)) return
   try {
     const data = await retryPostVisualAsset(req.params.id, req.params.assetId)
     return data ? res.status(202).json({ success: true, data }) : res.status(404).json({ success: false, message: 'Visual asset not found' })
@@ -39,6 +56,7 @@ export const retryVisualAsset = async (req, res) => {
 }
 
 export const deleteVisualAsset = async (req, res) => {
+  if (!validateVisualAssetParams(req, res, true)) return
   try {
     const data = await deletePostVisualAsset(req.params.id, req.params.assetId)
     return data ? res.json({ success: true, data }) : res.status(404).json({ success: false, message: 'Visual asset not found' })
@@ -46,6 +64,7 @@ export const deleteVisualAsset = async (req, res) => {
 }
 
 export const visualAssetEvents = async (req, res) => {
+  if (!validateVisualAssetParams(req, res)) return
   const initial = await listPostVisualAssets(req.params.id).catch(() => null)
   if (!initial) return res.status(404).json({ success: false, message: 'Post not found' })
   res.status(200)

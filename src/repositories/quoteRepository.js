@@ -58,7 +58,11 @@ const QUOTE_SELECT = `
   ) card_image ON TRUE
   LEFT JOIN LATERAL (
     SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
-    FROM images i WHERE i.id = q.feed_thumbnail_image_id
+    FROM images i WHERE i.id = q.feed_thumbnail_image_id AND EXISTS (
+      SELECT 1 FROM quote_social_cards sc WHERE sc.quote_id=q.id AND sc.template_id='feed-thumbnail'
+        AND sc.status='ready' AND sc.template_version=1 AND sc.image_id=i.id
+        AND sc.source_context_image_id IS NOT DISTINCT FROM q.context_image_id
+    )
   ) feed_image ON TRUE
   LEFT JOIN LATERAL (
     SELECT json_agg(json_build_object('id', sc.id, 'templateId', sc.template_id, 'version', sc.template_version,

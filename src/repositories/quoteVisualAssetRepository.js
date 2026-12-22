@@ -66,9 +66,12 @@ export const persistVisualAsset = async ({ assetId, image, key, alt, credit = ''
   const current = one(await q(client, `SELECT q.quote_original AS quote,q.speaker_id AS "speakerId",s.name AS "speakerName",
     q.speaker_role AS role,q.context_image_id AS "contextImageId",q.speaker_photo_id AS "speakerPhotoId"
     FROM quotes q LEFT JOIN speakers s ON s.id=q.speaker_id WHERE q.id=$1::uuid FOR UPDATE OF q`, [asset.quote_id]))
-  if (!current || current.quote !== asset.source_quote || current.speakerId !== asset.source_speaker_id
-    || current.speakerName !== asset.source_speaker_name || current.role !== asset.source_speaker_role
-    || current.contextImageId !== asset.source_context_image_id || current.speakerPhotoId !== asset.source_speaker_photo_id
+  const sourceChanged = asset.template_id === 'feed-thumbnail'
+    ? current?.contextImageId !== asset.source_context_image_id
+    : !current || current.quote !== asset.source_quote || current.speakerId !== asset.source_speaker_id
+      || current.speakerName !== asset.source_speaker_name || current.role !== asset.source_speaker_role
+      || current.contextImageId !== asset.source_context_image_id || current.speakerPhotoId !== asset.source_speaker_photo_id
+  if (!current || sourceChanged
     || asset.status !== 'processing') {
     await q(client, "UPDATE quote_social_cards SET status='stale',is_primary=false,updated_at=now() WHERE id=$1::uuid", [assetId])
     return { stale: true }

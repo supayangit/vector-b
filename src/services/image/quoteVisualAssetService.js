@@ -10,9 +10,11 @@ import { renderFeedThumbnail, renderSocialCard, SOCIAL_TEMPLATES, SOCIAL_TEMPLAT
 import { deleteStorageObject, getStorageObjectBuffer, uploadStorageBuffer } from '../video/storageService.js'
 
 const FEED_TEMPLATE_VERSION = 1
-const sourceHash = (source, version) => createHash('sha256').update(JSON.stringify([
-  source.quote, source.speakerId, source.speakerName, source.role, source.contextImageId, source.speakerPhotoId, version,
-])).digest('hex')
+export const fingerprintVisualSource = (source, version, templateId) => createHash('sha256').update(JSON.stringify(
+  templateId === 'feed-thumbnail'
+    ? ['feed-thumbnail', source.contextImageId, version]
+    : [templateId, source.quote, source.speakerId, source.speakerName, source.role, source.contextImageId, source.speakerPhotoId, version],
+)).digest('hex')
 const imageUrl = (key) => key && CDN_BASE_URL ? `${CDN_BASE_URL.replace(/\/+$/, '')}/${key}` : null
 
 const enqueueIfMissing = async (asset) => {
@@ -54,7 +56,7 @@ const schedule = async (quoteId, templateId) => {
   const version = templateId === 'feed-thumbnail' ? FEED_TEMPLATE_VERSION : SOCIAL_TEMPLATE_VERSION
   await staleOldVisualTemplateVersions(quoteId, templateId, version)
   const asset = await upsertVisualAsset({ id: randomUUID(), quoteId, templateId, templateVersion: version,
-    sourceFingerprint: sourceHash(source, version), source })
+    sourceFingerprint: fingerprintVisualSource(source, version, templateId), source })
   if (asset.status === 'ready' && asset.version === version) return asset
   try {
     await enqueueIfMissing(asset)
@@ -113,7 +115,7 @@ export const processVisualAssetJob = async (job) => {
   try {
     const source = await getVisualSource(asset.quoteId)
     if (!source) throw new Error('Post no longer exists')
-    if (sourceHash(source, asset.version) !== asset.sourceFingerprint) {
+    if (fingerprintVisualSource(source, asset.version, asset.templateId) !== asset.sourceFingerprint) {
       await markVisualAsset(asset.id, 'stale', null, 0)
       return { stale: true }
     }
@@ -136,7 +138,7 @@ export const processVisualAssetJob = async (job) => {
     await job.updateProgress({ stage: 'uploaded', percent: 92 })
     const stored = await persistVisualAsset({
       assetId: asset.id, image: result, key,
-      alt: asset.templateId === 'feed-thumbnail' ? `${source.speakerName || 'News'} context photograph` : `${source.speakerName || 'Speaker'} quote card`,
+      alt: asset.templateId === 'feed-thumbnail' ? 'Context photograph' : `${source.speakerName || 'Speaker'} quote card`,
       credit: source.contextCredit || source.speakerCredit || '', license: source.contextLicense || source.speakerLicense || null,
     })
     if (stored.stale) {

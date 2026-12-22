@@ -33,16 +33,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS quote_social_cards_one_primary_idx ON quote_so
 -- Existing card_image_id remains the backward-compatible primary card pointer.
 CREATE OR REPLACE FUNCTION stale_quote_social_cards() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF (OLD.quote_original, OLD.speaker_id, OLD.speaker_role, OLD.speaker_photo_id)
+     IS DISTINCT FROM
+     (NEW.quote_original, NEW.speaker_id, NEW.speaker_role, NEW.speaker_photo_id) THEN
+    UPDATE quote_social_cards SET status='stale', is_primary=false, updated_at=now()
+      WHERE quote_id=NEW.id AND template_id <> 'feed-thumbnail' AND status IN ('queued','processing','ready');
+  END IF;
   IF (OLD.quote_original, OLD.speaker_id, OLD.speaker_role, OLD.context_image_id, OLD.speaker_photo_id)
      IS DISTINCT FROM
      (NEW.quote_original, NEW.speaker_id, NEW.speaker_role, NEW.context_image_id, NEW.speaker_photo_id) THEN
-    UPDATE quote_social_cards SET status='stale', is_primary=false, updated_at=now()
-      WHERE quote_id=NEW.id AND status IN ('queued','processing','ready');
-    IF NEW.card_image_id IS NOT DISTINCT FROM OLD.card_image_id THEN
+    IF NEW.card_image_id IS NOT DISTINCT FROM OLD.card_image_id AND EXISTS (
+      SELECT 1 FROM quote_social_cards WHERE quote_id=NEW.id AND image_id=OLD.card_image_id
+    ) THEN
       NEW.card_image_id := NULL;
     END IF;
   END IF;
   IF OLD.context_image_id IS DISTINCT FROM NEW.context_image_id THEN
+    UPDATE quote_social_cards SET status='stale',is_primary=false,updated_at=now()
+      WHERE quote_id=NEW.id AND template_id='feed-thumbnail' AND status IN ('queued','processing','ready');
     NEW.feed_thumbnail_image_id := NULL;
   END IF;
   RETURN NEW;
@@ -54,7 +62,7 @@ CREATE OR REPLACE FUNCTION stale_speaker_social_cards() RETURNS trigger LANGUAGE
 BEGIN
   IF (OLD.name,OLD.role) IS DISTINCT FROM (NEW.name,NEW.role) THEN
     UPDATE quote_social_cards sc SET status='stale',is_primary=false,updated_at=now()
-      FROM quotes q WHERE q.id=sc.quote_id AND q.speaker_id=NEW.id AND sc.status IN ('queued','processing','ready');
+      FROM quotes q WHERE q.id=sc.quote_id AND q.speaker_id=NEW.id AND sc.template_id <> 'feed-thumbnail' AND sc.status IN ('queued','processing','ready');
     UPDATE quotes q SET card_image_id=NULL WHERE q.speaker_id=NEW.id AND EXISTS (
       SELECT 1 FROM quote_social_cards sc WHERE sc.quote_id=q.id AND sc.image_id=q.card_image_id
     );
