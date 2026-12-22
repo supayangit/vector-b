@@ -1,5 +1,8 @@
 ﻿import app from "./app.js";
 import { closePool, testDatabaseConnectionWithRetry } from "./config/pg.js";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   startStaleProcessingRecovery,
   stopStaleProcessingRecovery,
@@ -23,9 +26,27 @@ let httpServer = null;
 
 logProcessStartup("API", { nodeEnv: NODE_ENV, port: PORT });
 
+const runPendingMigrations = () => new Promise((resolve, reject) => {
+  const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  execFile(process.execPath, [path.join(serverRoot, 'scripts', 'migrate.js'), 'up'], {
+    cwd: serverRoot,
+    env: process.env,
+    timeout: 120000,
+    windowsHide: true,
+  }, (error, stdout, stderr) => {
+    if (stdout) process.stdout.write(stdout);
+    if (stderr) process.stderr.write(stderr);
+    if (error) return reject(error);
+    resolve();
+  });
+});
+
 const startServer = async () => {
   await testDatabaseConnectionWithRetry();
   console.log('[postgres] Connection verified');
+
+  await runPendingMigrations();
+  console.log('[postgres] Pending migrations applied');
 
   // Reconcile videos stuck in "processing" (lost Redis data, crash between
   // the PostgreSQL status update and enqueue, missed final DB write) â€” see
