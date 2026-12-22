@@ -8,6 +8,7 @@ import {
   stopStaleProcessingRecovery,
 } from "./services/video/staleProcessingRecovery.js";
 import { closeQueue } from "./queues/videoQueue.js";
+import { closeImageQueue } from "./queues/imageProcessingQueue.js";
 import { closeVideoProcessingEvents } from "./queues/videoProcessingEvents.js";
 import {
   closeCleanupQueue,
@@ -87,6 +88,7 @@ export const shutdown = async (signal) => {
       await new Promise((resolve) => httpServer.close(resolve));
     }
     await closeQueue();
+    await closeImageQueue();
     await closeCleanupQueue();
     await closeVideoCleanupEvents();
     await closePool();
@@ -100,6 +102,7 @@ export const shutdown = async (signal) => {
       closeVideoProcessingEvents(),
       closeVideoCleanupEvents(),
       closeQueue(),
+      closeImageQueue(),
       closeCleanupQueue(),
       closePool(),
     ]);

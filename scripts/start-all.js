@@ -29,7 +29,7 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const SERVER_ROOT = path.join(__dirname, '..')
 
-logProcessStartup('SUPERVISOR', { root: SERVER_ROOT, children: ['api', 'worker', 'cleanup-worker', 'category-velocity-worker'] })
+logProcessStartup('SUPERVISOR', { root: SERVER_ROOT, children: ['api', 'worker', 'cleanup-worker', 'category-velocity-worker', 'quote-image-worker'] })
 
 // Both children, spawned relative to SERVER_ROOT.
 const CHILDREN = [
@@ -43,6 +43,9 @@ const CHILDREN = [
 	// publishes it to Redis (see queues/categoryVelocityQueue.js +
 	// workers/categoryVelocityWorker.js).
 	{ name: 'category-velocity-worker', script: 'src/workers/categoryVelocityWorker.js' },
+	// Quote image variants use Sharp in their own bounded-concurrency worker;
+	// they never share the FFmpeg transcode process or queue.
+	{ name: 'quote-image-worker', script: 'src/workers/quoteImageWorker.js' },
 ]
 
 // How long a forwarded shutdown may take before remaining children are

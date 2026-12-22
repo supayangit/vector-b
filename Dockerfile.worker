@@ -15,4 +15,4 @@ RUN pnpm install --prod --frozen-lockfile
 COPY . .
 RUN mkdir -p uploads/raw uploads/hls uploads/posters
 
-CMD ["pnpm", "worker"]
+CMD ["pnpm", "worker:all"]

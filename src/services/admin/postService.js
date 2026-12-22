@@ -75,6 +75,13 @@ const parsePostInput = (payload = {}, { partial = false } = {}) => {
   field('speakerPhotoId', 'speakerPhotoId', (v) => validUuid(v, 'speakerPhotoId'))
   field('contextImageId', 'contextImageId', (v) => validUuid(v, 'contextImageId'))
   field('cardImageId', 'cardImageId', (v) => validUuid(v, 'cardImageId'))
+  field('articleCompositeLayout', 'articleCompositeLayout', (v) => {
+    const allowed = ['editorial-split', 'portrait-overlay', 'dual-frame']
+    if (v == null || v === '') return 'editorial-split'
+    if (!allowed.includes(v)) throw fail('articleCompositeLayout is not supported')
+    return v
+  })
+  field('feedThumbnailImageId', 'feedThumbnailImageId', (v) => validUuid(v, 'feedThumbnailImageId'))
   field('contextCaption', 'contextCaption', (v) => normalizeQuoteText(cleanText(v, 'contextCaption', { max: 1000 })))
   field('saidAt', 'saidAt', (v) => {
     if (v == null || v === '') return null
@@ -143,6 +150,8 @@ const merged = (existing, input) => ({
   contextImageId: Object.hasOwn(input, 'contextImageId') ? input.contextImageId : existing.context_image_id,
   contextCaption: Object.hasOwn(input, 'contextCaption') ? input.contextCaption : existing.context_caption,
   cardImageId: Object.hasOwn(input, 'cardImageId') ? input.cardImageId : existing.card_image_id,
+  articleCompositeLayout: Object.hasOwn(input, 'articleCompositeLayout') ? input.articleCompositeLayout : existing.article_composite_layout,
+  feedThumbnailImageId: Object.hasOwn(input, 'feedThumbnailImageId') ? input.feedThumbnailImageId : existing.feed_thumbnail_image_id,
   saidAt: Object.hasOwn(input, 'saidAt') ? input.saidAt : existing.said_at,
   saidWhere: Object.hasOwn(input, 'saidWhere') ? input.saidWhere : existing.said_where,
   sourceUrl: Object.hasOwn(input, 'sourceUrl') ? input.sourceUrl : existing.source_url,

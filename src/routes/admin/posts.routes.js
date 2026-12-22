@@ -4,6 +4,10 @@ import {
   addCorrection, createPost, createSpeaker, deletePost, deleteSpeaker, deleteSpeakerPhoto, getPost, listPosts, listSpeakers,
   listSpeakerPhotos, publishPost, retractPost, setSpeakerDefaultPhoto, updatePost, updateSpeaker, uploadImage, uploadSpeakerPhoto,
 } from '../../controllers/admin/post.controller.js'
+import {
+  deleteVisualAsset, generateFeedThumbnail, generateSocialCards, getVisualAssets,
+  retryVisualAsset, selectPrimaryCard, visualAssetEvents,
+} from '../../controllers/admin/quoteVisualAsset.controller.js'
 
 const router = express.Router()
 const imageUpload = multer({
@@ -32,6 +36,13 @@ router.post('/posts/:id/corrections', addCorrection)
 router.get('/posts/:id', getPost)
 router.patch('/posts/:id', updatePost)
 router.delete('/posts/:id', deletePost)
+router.get('/posts/:id/visual-assets', getVisualAssets)
+router.get('/posts/:id/visual-assets/events', visualAssetEvents)
+router.post('/posts/:id/visual-assets/social-cards', generateSocialCards)
+router.post('/posts/:id/visual-assets/feed-thumbnail', generateFeedThumbnail)
+router.post('/posts/:id/visual-assets/:assetId/retry', retryVisualAsset)
+router.put('/posts/:id/visual-assets/:assetId/primary', selectPrimaryCard)
+router.delete('/posts/:id/visual-assets/:assetId', deleteVisualAsset)
 
 router.get('/speakers', listSpeakers)
 router.post('/speakers', createSpeaker)

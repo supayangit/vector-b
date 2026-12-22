@@ -11,6 +11,7 @@ import {
 	GetObjectCommand,
 	ListObjectsV2Command,
 	DeleteObjectsCommand,
+	DeleteObjectCommand,
 } from '@aws-sdk/client-s3'
 import { getS3Client } from '../../config/s3Client.js'
 import { S3_BUCKET_NAME } from '../../config/env.js'
@@ -30,6 +31,34 @@ const UPLOAD_CONCURRENCY = 6
 
 const getMimeType = (filePath) =>
 	MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream'
+
+export const getStorageObjectBuffer = async (cloudKey) => {
+	const s3 = getS3Client()
+	if (!s3) throw new Error('S3 client is not configured (missing S3_* env vars)')
+	const { Body } = await s3.send(new GetObjectCommand({ Bucket: S3_BUCKET_NAME, Key: cloudKey }))
+	if (!Body) throw new Error('S3 GET returned no body')
+	if (typeof Body.transformToByteArray === 'function') return Buffer.from(await Body.transformToByteArray())
+	const chunks = []
+	for await (const chunk of Body) chunks.push(Buffer.from(chunk))
+	return Buffer.concat(chunks)
+}
+
+export const uploadStorageBuffer = async (cloudKey, buffer, contentType) => {
+	const s3 = getS3Client()
+	if (!s3) throw new Error('S3 client is not configured (missing S3_* env vars)')
+	await s3.send(new PutObjectCommand({
+		Bucket: S3_BUCKET_NAME, Key: cloudKey, Body: buffer, ContentType: contentType,
+		CacheControl: 'public, max-age=31536000, immutable',
+	}))
+	return cloudKey
+}
+
+export const deleteStorageObject = async (cloudKey) => {
+	const s3 = getS3Client()
+	if (!s3 || !cloudKey) return false
+	await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET_NAME, Key: cloudKey }))
+	return true
+}
 
 /**
  * Recursively collects every file under `rootDir`, returning both its

@@ -20,6 +20,9 @@ const QUOTE_SELECT = `
     speaker_image.image AS speaker_photo,
     context_image.image AS context_photo,
     card_image.image AS card_image,
+    feed_image.image AS feed_thumbnail,
+    q.article_composite_layout,
+    COALESCE(social_cards.cards, '[]'::json) AS social_cards,
     q.context_caption,
     q.said_at,
     q.said_where,
@@ -53,6 +56,22 @@ const QUOTE_SELECT = `
     SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
     FROM images i WHERE i.id = q.card_image_id
   ) card_image ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
+    FROM images i WHERE i.id = q.feed_thumbnail_image_id
+  ) feed_image ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT json_agg(json_build_object('id', sc.id, 'templateId', sc.template_id, 'version', sc.template_version,
+      'status', sc.status, 'width', sc.width, 'height', sc.height, 'primary', sc.is_primary,
+      'key', i.r2_key, 'alt', i.alt_text) ORDER BY sc.is_primary DESC, sc.created_at) AS cards
+    FROM quote_social_cards sc JOIN images i ON i.id = sc.image_id
+    WHERE sc.quote_id = q.id AND sc.template_id <> 'feed-thumbnail' AND sc.template_version=1 AND sc.status = 'ready'
+      AND sc.source_quote IS NOT DISTINCT FROM q.quote_original
+      AND sc.source_speaker_id IS NOT DISTINCT FROM q.speaker_id
+      AND sc.source_speaker_role IS NOT DISTINCT FROM q.speaker_role
+      AND sc.source_context_image_id IS NOT DISTINCT FROM q.context_image_id
+      AND sc.source_speaker_photo_id IS NOT DISTINCT FROM q.speaker_photo_id
+  ) social_cards ON TRUE
   LEFT JOIN LATERAL (
     SELECT json_build_object('id', v.id, 'slug', v.slug, 'title', v.title, 'status', v.status,
       'duration', v.duration, 'thumbnailUrl', v.thumbnail_url, 'hlsMasterUrl', v.hls_master_url) AS video

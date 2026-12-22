@@ -15,6 +15,11 @@ const serializeQuote = (quote) => ({
   speaker_photo: imageWithUrl(quote.speaker_photo),
   context_photo: imageWithUrl(quote.context_photo),
   card_image: imageWithUrl(quote.card_image),
+  feed_thumbnail: imageWithUrl(quote.feed_thumbnail),
+  social_cards: (quote.social_cards || []).map(({ key, ...card }) => ({
+    ...card,
+    url: key && CDN_BASE_URL ? `${CDN_BASE_URL.replace(/\/+$/, '')}/${key}` : null,
+  })),
 })
 
 const serializeSpeakerProfile = (speaker) => {

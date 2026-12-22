@@ -16,6 +16,8 @@ const POST_SELECT = `SELECT q.id, q.slug, q.slug_manually_edited AS "slugManuall
   ${imageObject('si')} AS speaker_photo, ${imageObject('ci')} AS context_photo, ${imageObject('cardi')} AS card_image,
   q.speaker_photo_id AS "speakerPhotoId", q.context_image_id AS "contextImageId", q.card_image_id AS "cardImageId",
   q.context_caption AS "contextCaption", q.said_at AS "saidAt", q.said_where AS "saidWhere",
+  q.article_composite_layout AS "articleCompositeLayout", q.feed_thumbnail_image_id AS "feedThumbnailImageId",
+  COALESCE(social_data.cards,'[]'::jsonb) AS "socialCards",
   q.source_url AS "sourceUrl", q.source_type AS "sourceType", q.archive_url AS "archiveUrl",
   q.verification, q.checked_by AS "checkedBy", q.status, q.is_lead AS "isLead", q.published_at AS "publishedAt",
   COALESCE(correction_data.corrections,'[]'::jsonb) AS corrections,
@@ -28,6 +30,13 @@ LEFT JOIN categories c ON c.id=q.category_id
 LEFT JOIN images si ON si.id=q.speaker_photo_id
 LEFT JOIN images ci ON ci.id=q.context_image_id
 LEFT JOIN images cardi ON cardi.id=q.card_image_id
+LEFT JOIN LATERAL (
+  SELECT jsonb_agg(jsonb_build_object('id',sc.id,'templateId',sc.template_id,'version',sc.template_version,
+    'status',sc.status,'width',sc.width,'height',sc.height,'primary',sc.is_primary,'error',sc.error,
+    'image',CASE WHEN i.id IS NULL THEN NULL ELSE jsonb_build_object('id',i.id,'key',i.r2_key,'width',i.width,'height',i.height,'alt',i.alt_text) END)
+    ORDER BY sc.created_at DESC) AS cards
+  FROM quote_social_cards sc LEFT JOIN images i ON i.id=sc.image_id WHERE sc.quote_id=q.id
+) social_data ON TRUE
 LEFT JOIN videos v ON v.quote_id=q.id
 LEFT JOIN LATERAL (
   SELECT jsonb_agg(jsonb_build_object('id',t.id,'slug',t.slug,'name',t.name) ORDER BY t.name) AS tags
@@ -61,11 +70,11 @@ export const listAdminPosts = async ({ page = 1, limit = 20, search = '', status
 
 export const getAdminPostById = async (id, executor) => rowResult(await q(executor, `${POST_SELECT} WHERE q.id=$1::uuid LIMIT 1`, [id]))
 
-const POST_COLUMNS = ['slug','slug_manually_edited','headline','quote_original','quote_translated','original_lang','context','speaker_id','speaker_role','category_id','speaker_photo_id','context_image_id','context_caption','card_image_id','said_at','said_where','source_url','source_type','archive_url','verification','checked_by','status','is_lead','published_at']
-const POST_KEYS = ['slug','slugManuallyEdited','headline','originalQuote','translatedQuote','language','context','speakerId','speakerRole','categoryId','speakerPhotoId','contextImageId','contextCaption','cardImageId','saidAt','saidWhere','sourceUrl','sourceType','archiveUrl','verification','checkedBy','status','isLead','publishedAt']
+const POST_COLUMNS = ['slug','slug_manually_edited','headline','quote_original','quote_translated','original_lang','context','speaker_id','speaker_role','category_id','speaker_photo_id','context_image_id','context_caption','card_image_id','article_composite_layout','feed_thumbnail_image_id','said_at','said_where','source_url','source_type','archive_url','verification','checked_by','status','is_lead','published_at']
+const POST_KEYS = ['slug','slugManuallyEdited','headline','originalQuote','translatedQuote','language','context','speakerId','speakerRole','categoryId','speakerPhotoId','contextImageId','contextCaption','cardImageId','articleCompositeLayout','feedThumbnailImageId','saidAt','saidWhere','sourceUrl','sourceType','archiveUrl','verification','checkedBy','status','isLead','publishedAt']
 
 export const savePost = async (data, executor, id = null) => {
-  const values = POST_KEYS.map((key) => data[key] ?? null)
+  const values = POST_KEYS.map((key) => key === 'articleCompositeLayout' ? (data[key] || 'editorial-split') : (data[key] ?? null))
   const result = id
     ? await q(executor, `UPDATE quotes SET (${POST_COLUMNS.join(',')})=(${POST_KEYS.map((_, i) => `$${i + 1}`).join(',')}),updated_at=now() WHERE id=$${values.length + 1}::uuid RETURNING id`, [...values, id])
     : await q(executor, `INSERT INTO quotes (${POST_COLUMNS.join(',')}) VALUES (${POST_KEYS.map((_, i) => `$${i + 1}`).join(',')}) RETURNING id`, values)
@@ -81,7 +90,7 @@ export const savePost = async (data, executor, id = null) => {
 }
 
 export const lockPost = async (id, executor) => rowResult(await q(executor,
-  'SELECT id,slug,slug_manually_edited,status,is_lead,verification,speaker_id,speaker_role,category_id,speaker_photo_id,context_image_id,headline,quote_original,quote_translated,original_lang,context,context_caption,card_image_id,said_at,said_where,source_url,source_type,archive_url,checked_by,published_at FROM quotes WHERE id=$1::uuid FOR UPDATE', [id]))
+  'SELECT id,slug,slug_manually_edited,status,is_lead,verification,speaker_id,speaker_role,category_id,speaker_photo_id,context_image_id,headline,quote_original,quote_translated,original_lang,context,context_caption,card_image_id,article_composite_layout,feed_thumbnail_image_id,said_at,said_where,source_url,source_type,archive_url,checked_by,published_at FROM quotes WHERE id=$1::uuid FOR UPDATE', [id]))
 
 export const setPostStatus = async (id, { status, publishedAt, isLead }, executor) => {
   const result = await q(executor, `UPDATE quotes SET status=$2,published_at=$3,is_lead=$4,updated_at=now() WHERE id=$1::uuid RETURNING id`,
