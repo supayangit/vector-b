@@ -1,5 +1,5 @@
 import { CDN_BASE_URL } from '../config/env.js'
-import { getLeadQuoteSlug, getPublicQuoteBySlug, getPublicSpeakerProfile as getPublicSpeakerProfileRow, listPublishedQuotes } from '../repositories/quoteRepository.js'
+import { getLeadQuoteSlug, getPublicQuoteById as getPublicQuoteByIdRow, getPublicQuoteBySlug, getPublicSpeakerProfile as getPublicSpeakerProfileRow, listPublishedQuotes } from '../repositories/quoteRepository.js'
 
 const imageWithUrl = (image) => {
   if (!image) return null
@@ -57,5 +57,10 @@ export const getLeadQuote = async () => {
 
 export const getQuoteDetail = async (slug) => {
   const quote = await getPublicQuoteBySlug(slug)
+  return quote ? serializeQuote(quote) : null
+}
+
+export const getQuoteDetailById = async (id) => {
+  const quote = await getPublicQuoteByIdRow(id)
   return quote ? serializeQuote(quote) : null
 }

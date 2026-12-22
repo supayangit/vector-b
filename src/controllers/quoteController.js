@@ -1,4 +1,4 @@
-import { getLeadQuote, getQuoteDetail, getQuoteFeed } from '../services/quoteService.js'
+import { getLeadQuote, getQuoteDetail, getQuoteDetailById, getQuoteFeed } from '../services/quoteService.js'
 
 export const MAX_QUOTE_SEARCH_LENGTH = 100
 
@@ -47,6 +47,21 @@ export const getLead = async (_req, res) => {
 export const getQuote = async (req, res) => {
   try {
     const quote = await getQuoteDetail(req.params.slug)
+    if (!quote) return res.status(404).json({ success: false, message: 'Quote not found' })
+    return res.status(200).json({ success: true, data: quote })
+  } catch {
+    return res.status(500).json({ success: false, message: 'Server error while fetching quote' })
+  }
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export const getQuoteById = async (req, res) => {
+  const id = req.params.id
+  if (!UUID_PATTERN.test(id)) return res.status(400).json({ success: false, message: 'Invalid quote ID' })
+
+  try {
+    const quote = await getQuoteDetailById(id)
     if (!quote) return res.status(404).json({ success: false, message: 'Quote not found' })
     return res.status(200).json({ success: true, data: quote })
   } catch {

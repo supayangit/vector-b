@@ -2,6 +2,7 @@ import { query } from '../config/pg.js'
 
 const QUOTE_SELECT = `
   SELECT
+    q.id,
     q.slug,
     q.headline,
     q.quote_original AS original_quote,
@@ -141,6 +142,17 @@ export const getPublicQuoteBySlug = async (slug) => {
   const corrections = await query(
     'SELECT note, created_at FROM corrections WHERE quote_id = (SELECT id FROM quotes WHERE slug = $1) ORDER BY created_at ASC, id ASC',
     [slug]
+  )
+  return { ...result.rows[0], corrections: corrections.rows }
+}
+
+export const getPublicQuoteById = async (id) => {
+  const result = await query(`${QUOTE_SELECT} WHERE q.id = $1::uuid AND q.status IN ('published', 'retracted')`, [id])
+  if (!result.rows[0]) return null
+
+  const corrections = await query(
+    'SELECT note, created_at FROM corrections WHERE quote_id = $1::uuid ORDER BY created_at ASC, id ASC',
+    [id]
   )
   return { ...result.rows[0], corrections: corrections.rows }
 }
