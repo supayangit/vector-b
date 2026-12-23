@@ -1,7 +1,7 @@
 import {
   addCorrection as addCorrectionService, createPost as createPostService, createSpeaker as createSpeakerService,
-  getPost as getPostService, listPosts as listPostsService, listSpeakers as listSpeakersService,
-  publishPost as publishPostService, removeDraftPost as removeDraftPostService, retractPost as retractPostService,
+  getPost as getPostService, listPosts as listPostsService, listSpeakers as listSpeakersService, removePostsBatch as removePostsBatchService,
+  publishPost as publishPostService, removePost as removePostService, retractPost as retractPostService,
   makeSpeakerPhotoDefault as makeSpeakerPhotoDefaultService, removeSpeaker as removeSpeakerService, removeSpeakerPhoto as removeSpeakerPhotoService, speakerPhotos as speakerPhotosService, updatePost as updatePostService,
   updateSpeaker as updateSpeakerService, uploadPostImage, uploadSpeakerPhoto as uploadSpeakerPhotoService,
 } from '../../services/admin/postService.js'
@@ -9,7 +9,7 @@ import {
 const replyError = (res, error, fallback) => {
   const code = error?.code
   const status = error?.statusCode || (code === '23505' ? 409 : code === '23503' || code === '22P02' ? 400 : 500)
-  return res.status(status).json({ success: false, message: error?.message || fallback })
+  return res.status(status).json({ success: false, message: error?.message || fallback, ...(error?.details ? { details: error.details } : {}) })
 }
 
 export const listPosts = async (req, res) => {
@@ -37,8 +37,12 @@ export const retractPost = async (req, res) => {
   catch (e) { return replyError(res, e, 'Failed to retract post') }
 }
 export const deletePost = async (req, res) => {
-  try { const result = await removeDraftPostService(req.params.id); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Draft post not found' }) }
-  catch (e) { return replyError(res, e, 'Only draft posts can be deleted') }
+  try { const result = await removePostService(req.params.id); return result ? res.json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Post not found' }) }
+  catch (e) { return replyError(res, e, 'Failed to delete post') }
+}
+export const deletePostsBatch = async (req, res) => {
+  try { return res.json({ success: true, data: await removePostsBatchService(req.body?.ids) }) }
+  catch (e) { return replyError(res, e, 'Failed to delete selected posts') }
 }
 export const addCorrection = async (req, res) => {
   try { const result = await addCorrectionService(req.params.id, req.body?.note); return result ? res.status(201).json({ success: true, data: result }) : res.status(404).json({ success: false, message: 'Post not found' }) }

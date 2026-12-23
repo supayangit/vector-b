@@ -5,7 +5,7 @@ import { db, idString, mapDbError, pageOptions, requiredText } from './contentRe
 const tagSelect=`SELECT t.id AS "_id",t.name,t.slug,t.usage_count AS "usageCount",t.is_active AS "isActive",t.created_at AS "createdAt",t.updated_at AS "updatedAt",
   COALESCE((SELECT jsonb_agg(jsonb_build_object('_id',c.id,'name',c.name,'slug',c.slug) ORDER BY ct.position,c.id) FROM category_tags ct JOIN categories c ON c.id=ct.category_id WHERE ct.tag_id=t.id),'[]'::jsonb) AS "categoryIds"
   FROM tags t`
-const serialize=(r)=>r&&({_id:String(r._id),name:r.name,slug:r.slug,categoryIds:r.categoryIds||[],usageCount:r.usageCount,isActive:r.isActive,createdAt:r.createdAt,updatedAt:r.updatedAt})
+const serialize=(r)=>r&&({_id:String(r._id),name:r.name,slug:r.slug,categoryIds:r.categoryIds||[],usageCount:r.usageCount,postCount:r.postCount==null?undefined:Number(r.postCount),isActive:r.isActive,createdAt:r.createdAt,updatedAt:r.updatedAt})
 const normalizeSlug=(value)=>requiredText(value,'slug').toLowerCase()
 
 export const createTag=async(data,executor)=>mapDbError(async()=>{
@@ -26,10 +26,12 @@ export const listAdminTags=async({page=1,limit=15,search='',status='',sort=''}={
   const p=pageOptions({page,limit},100),values=[],where=[]
   if(String(search).trim()){values.push(`%${String(search).trim().replace(/[\\%_]/g,'\\$&')}%`);where.push(`(t.name ILIKE $${values.length} ESCAPE '\\' OR t.slug ILIKE $${values.length} ESCAPE '\\')`)}
   if(String(status).toLowerCase()==='active')where.push('t.is_active=true');else if(String(status).toLowerCase()==='inactive')where.push('t.is_active=false')
-  const sortSql={name_asc:'t.name ASC,t.id ASC',name_desc:'t.name DESC,t.id DESC',videos_asc:'t.usage_count ASC,t.id ASC',videos_desc:'t.usage_count DESC,t.id DESC'}[sort]||'t.created_at DESC,t.id DESC'
+  const postsCountSql='(SELECT count(DISTINCT q.id) FROM quote_tags qt JOIN quotes q ON q.id=qt.quote_id WHERE qt.tag_id=t.id)'
+  const sortSql={name_asc:'t.name ASC,t.id ASC',name_desc:'t.name DESC,t.id DESC',posts_asc:`${postsCountSql} ASC,t.id ASC`,posts_desc:`${postsCountSql} DESC,t.id DESC`,videos_asc:`${postsCountSql} ASC,t.id ASC`,videos_desc:`${postsCountSql} DESC,t.id DESC`}[sort]||'t.created_at DESC,t.id DESC'
   const clause=where.length?` WHERE ${where.join(' AND ')}`:''
   const total=await db(executor).query(`SELECT count(*)::int AS count FROM tags t${clause}`,values)
-  const {rows}=await db(executor).query(`${tagSelect}${clause} ORDER BY ${sortSql} LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.limit,p.skip])
+  const adminSelect=tagSelect.replace('FROM tags t',`,${postsCountSql}::int AS "postCount" FROM tags t`)
+  const {rows}=await db(executor).query(`${adminSelect}${clause} ORDER BY ${sortSql} LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.limit,p.skip])
   return {tags:rows.map(serialize),total:total.rows[0].count,page:p.page,limit:p.limit}
 }
 export const updateTag=async(id,fields,executor)=>mapDbError(async()=>{

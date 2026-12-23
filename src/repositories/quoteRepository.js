@@ -33,6 +33,7 @@ const QUOTE_SELECT = `
     q.checked_by,
     q.status,
     q.is_lead,
+    q.read_count,
     q.published_at,
     linked_video.video
   FROM quotes q
@@ -178,4 +179,10 @@ export const getPublicQuoteById = async (id) => {
     [id]
   )
   return { ...result.rows[0], corrections: corrections.rows }
+}
+
+export const getPublicQuotesByIds = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) return []
+  const result = await query(`${QUOTE_SELECT} WHERE q.id=ANY($1::uuid[]) AND q.status='published'`, [ids])
+  return result.rows
 }

@@ -1,4 +1,7 @@
 import { getLeadQuote, getQuoteDetail, getQuoteDetailById, getQuoteFeed } from '../services/quoteService.js'
+import { getQuoteInteraction, getQuoteLibrary, setQuoteLike, setQuoteSave } from '../services/quoteInteractionService.js'
+import { createQuoteGuestId, issueQuoteGuestCookie, readQuoteGuestId } from '../utils/quoteGuestIdentity.js'
+import { recordQuoteRead } from '../services/quoteReadService.js'
 
 export const MAX_QUOTE_SEARCH_LENGTH = 100
 
@@ -67,4 +70,60 @@ export const getQuoteById = async (req, res) => {
   } catch {
     return res.status(500).json({ success: false, message: 'Server error while fetching quote' })
   }
+}
+
+const interactionError = (res, error, fallback) => res.status(error?.statusCode || 500)
+  .json({ success: false, message: error?.message || fallback })
+
+export const getQuoteInteractions = async (req, res) => {
+  try {
+    let anonymousId = req.user ? null : readQuoteGuestId(req)
+    if (!req.user && !anonymousId) anonymousId = createQuoteGuestId()
+    const data = await getQuoteInteraction({ quoteId: req.params.id, userId: req.user?.id || null, anonymousId })
+    if (!req.user && !readQuoteGuestId(req)) issueQuoteGuestCookie(res, anonymousId)
+    return res.json({ success: true, data })
+  } catch (error) { return interactionError(res, error, 'Could not load quote interactions') }
+}
+
+export const setQuoteLikeState = async (req, res) => {
+  try {
+    const userId = req.user?.id ? String(req.user.id) : null
+    let anonymousId = readQuoteGuestId(req)
+    if (!userId && !anonymousId) anonymousId = createQuoteGuestId()
+    const data = await setQuoteLike({ quoteId: req.params.id, userId, anonymousId, liked: req.body?.liked })
+    if (!userId && !readQuoteGuestId(req)) issueQuoteGuestCookie(res, anonymousId)
+    return res.json({ success: true, data })
+  } catch (error) { return interactionError(res, error, 'Could not update quote like') }
+}
+
+export const setQuoteSaveState = async (req, res) => {
+  try {
+    const data = await setQuoteSave({
+      quoteId: req.params.id,
+      userId: String(req.user?.id || ''),
+      anonymousId: readQuoteGuestId(req),
+      saved: req.body?.saved,
+    })
+    return res.json({ success: true, data })
+  } catch (error) { return interactionError(res, error, 'Could not update quote save') }
+}
+
+export const getQuoteLibraryItems = async (req, res) => {
+  try {
+    const page = positiveInteger(req.query.page, 1)
+    const limit = Math.min(50, positiveInteger(req.query.limit, 12))
+    const result = await getQuoteLibrary({ userId: String(req.user?.id || ''), type: req.query.type || 'liked', page, limit })
+    return res.json(result)
+  } catch (error) { return interactionError(res, error, 'Could not load quote library') }
+}
+
+export const recordQuoteReadEvent = async (req, res) => {
+  const body = req.body
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => key !== 'eventId')) {
+    return res.status(400).json({ success: false, message: 'Request body must contain only eventId' })
+  }
+  try {
+    const data = await recordQuoteRead({ quoteId: req.params.id, eventId: body.eventId })
+    return res.status(200).json({ success: true, data })
+  } catch (error) { return interactionError(res, error, 'Could not record quote read') }
 }

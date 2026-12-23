@@ -5,8 +5,9 @@ import { withTransaction } from '../../config/pg.js'
 import { CDN_BASE_URL, S3_BUCKET_NAME } from '../../config/env.js'
 import { getS3Client } from '../../config/s3Client.js'
 import {
-  addPostCorrection, attachSpeakerPhoto, clearPublishedLead, createAdminSpeaker, deleteDraftPost, deleteSpeakerPhoto,
-  deleteAdminSpeakerIfUnused, getAdminPostById, getExistingPostSlug, getLinkedVideo, getSpeakerById, insertImage, listAdminPosts,
+  addPostCorrection, attachSpeakerPhoto, clearPublishedLead, createAdminSpeaker, deletePost as deletePostRecord, deleteSpeakerPhoto,
+  deletePosts as deletePostRecords, deleteAdminSpeakerIfUnused, getAdminPostById, getExistingPostSlug, getLinkedVideo, getSpeakerById, insertImage, listAdminPosts,
+  lockLeadStory, lockPostsForBatchDelete,
   listAdminSpeakers, listSpeakerPhotos, lockPost, savePost, setPostStatus, setSpeakerDefaultPhoto, setVideoQuoteId, updateAdminSpeaker,
 } from '../../repositories/postRepository.js'
 import { getVideoById } from '../../repositories/videoRepository.js'
@@ -33,6 +34,14 @@ const REVIEWER_LABELS = { admin: 'Admin', administrator: 'Administrator', supera
 const reviewedBy = (role, state) => state === 'reported' ? 'Not yet checked' : `${REVIEWER_LABELS[String(role || '').toLowerCase()] || 'Admin'}, News Desk`
 const requireReviewer = (role) => {
   if (!isAdminRole(role)) throw fail('Your role cannot review posts', 403)
+}
+const assertLeadEligible = ({ status, verification }) => {
+  if (status !== 'published') throw fail('Only published posts can become the active lead story', 409)
+  if (verification === 'fake') throw fail('A fake post cannot be a lead story', 409)
+}
+const switchPublishedLead = async (postId, eligibleState, client) => {
+  assertLeadEligible(eligibleState)
+  await clearPublishedLead(postId, client)
 }
 const validUuid = (value, field, { nullable = true } = {}) => {
   if (value == null || value === '') {
@@ -139,7 +148,7 @@ const merged = (existing, input) => ({
   slug: input.slug ?? existing.slug,
   slugManuallyEdited: Object.hasOwn(input, 'slugManuallyEdited') ? input.slugManuallyEdited : existing.slug_manually_edited,
   headline: input.headline ?? existing.headline,
-  originalQuote: input.originalQuote ?? existing.original_quote,
+  originalQuote: input.originalQuote ?? existing.quote_original,
   translatedQuote: Object.hasOwn(input, 'translatedQuote') ? input.translatedQuote : existing.translated_quote,
   language: Object.hasOwn(input, 'language') ? input.language : existing.original_lang,
   context: Object.hasOwn(input, 'context') ? input.context : existing.context,
@@ -188,6 +197,7 @@ export const createPost = async (payload, actorRole) => {
   input.publishedAt = null
   input.isLead = Boolean(input.isLead)
   return withTransaction(async (client) => {
+    await lockLeadStory(client)
     await requireSpeakerPhotoFor(input.speakerId, input.speakerPhotoId, client)
     return presentPost(await savePost(input, client))
   })
@@ -197,6 +207,7 @@ export const updatePost = async (id, payload, actorRole) => {
   const postId = validUuid(id, 'postId', { nullable: false })
   const input = parsePostInput(payload, { partial: true })
   return withTransaction(async (client) => {
+    await lockLeadStory(client)
     const current = await lockPost(postId, client)
     if (!current) return null
     const values = merged(current, input)
@@ -220,7 +231,8 @@ export const updatePost = async (id, payload, actorRole) => {
     if (current.status === 'published') assertPublishFields(values)
     await requireSpeakerPhotoFor(values.speakerId, values.speakerPhotoId, client)
     if (values.isLead && values.verification === 'fake') throw fail('A fake post cannot be a lead story')
-    if (values.isLead && current.status === 'published') await clearPublishedLead(postId, client)
+    if (values.isLead && current.status === 'retracted') assertLeadEligible(values)
+    if (values.isLead && current.status === 'published') await switchPublishedLead(postId, values, client)
     return presentPost(await savePost(values, client, postId))
   })
 }
@@ -239,6 +251,7 @@ const assertPublishFields = (values) => {
 export const publishPost = async (id) => {
   const postId = validUuid(id, 'postId', { nullable: false })
   return withTransaction(async (client) => {
+    await lockLeadStory(client)
     const current = await lockPost(postId, client)
     if (!current) return null
     if (current.status === 'retracted') throw fail('A retracted post cannot be republished', 409)
@@ -254,7 +267,7 @@ export const publishPost = async (id) => {
     await requireSpeakerPhotoFor(current.speaker_id, current.speaker_photo_id, client)
     const linked = await getLinkedVideo(postId, client)
     if (linked && !['ready', 'published'].includes(linked.status)) throw fail(`Cannot publish while the linked video is ${linked.status}`, 409)
-    if (current.is_lead) await clearPublishedLead(postId, client)
+    if (current.is_lead) await switchPublishedLead(postId, { status: 'published', verification: current.verification }, client)
     if (linked?.status === 'ready') await client.query("UPDATE videos SET status='published',updated_at=now() WHERE id=(SELECT id FROM videos WHERE quote_id=$1::uuid)", [postId])
     return presentPost(await setPostStatus(postId, { status: 'published', publishedAt: new Date(), isLead: current.is_lead }, client))
   })
@@ -263,6 +276,7 @@ export const publishPost = async (id) => {
 export const retractPost = async (id) => {
   const postId = validUuid(id, 'postId', { nullable: false })
   return withTransaction(async (client) => {
+    await lockLeadStory(client)
     const current = await lockPost(postId, client)
     if (!current) return null
     if (current.status !== 'published') throw fail('Only a published post can be retracted', 409)
@@ -270,15 +284,37 @@ export const retractPost = async (id) => {
   })
 }
 
-export const removeDraftPost = async (id) => {
+export const removePost = async (id) => {
   const postId = validUuid(id, 'postId', { nullable: false })
   return withTransaction(async (client) => {
+    await lockLeadStory(client)
     const current = await lockPost(postId, client)
     if (!current) return null
-    if (current.status !== 'draft') throw fail('Only draft posts can be deleted; published posts must be retracted', 409)
-    const result = await deleteDraftPost(postId, client)
+    const result = await deletePostRecord(postId, client)
     if (result) await client.query('UPDATE videos SET quote_id=NULL,updated_at=now() WHERE quote_id=$1::uuid', [postId])
     return result
+  })
+}
+
+export const removePostsBatch = async (ids) => {
+  if (!Array.isArray(ids)) throw fail('ids must be an array')
+  if (ids.length === 0) throw fail('Select at least one post to delete')
+  if (ids.length > 100) throw fail('A maximum of 100 posts can be deleted at once')
+  const normalizedIds = ids.map((id, index) => validUuid(id, `ids[${index}]`, { nullable: false }))
+  if (new Set(normalizedIds).size !== normalizedIds.length) throw fail('Duplicate post IDs are not allowed')
+
+  return withTransaction(async (client) => {
+    await lockLeadStory(client)
+    const rows = await lockPostsForBatchDelete(normalizedIds, client)
+    const foundIds = new Set(rows.map((row) => String(row.id)))
+    const missingIds = normalizedIds.filter((id) => !foundIds.has(id))
+    if (missingIds.length) {
+      throw Object.assign(fail('One or more selected posts no longer exist', 404), { details: { missingIds } })
+    }
+    await client.query('UPDATE videos SET quote_id=NULL,updated_at=now() WHERE quote_id=ANY($1::uuid[])', [normalizedIds])
+    const deletedIds = await deletePostRecords(normalizedIds, client)
+    if (deletedIds.length !== normalizedIds.length) throw fail('The selected posts changed while deletion was in progress', 409)
+    return { deletedIds, count: deletedIds.length }
   })
 }
 

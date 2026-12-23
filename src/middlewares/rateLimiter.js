@@ -61,6 +61,25 @@ export const playbackLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Public quote likes allow anonymous mutations, so give them an explicit
+// per-IP budget in addition to the general API limiter.
+export const quoteLikeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: { success: false, message: 'Too many quote-like requests, please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Public article reads normally send one mutation per successful page load.
+export const quoteReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: { success: false, message: 'Too many quote read requests, please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Dedicated limiter for admin API routes (/api/admin/*) — sits behind the
 // verifyAdmin role gate. Admin dashboards legitimately burst well past
 // public traffic (multi-widget polling, bulk list/table actions), so the

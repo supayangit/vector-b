@@ -26,6 +26,7 @@ const toAdminTag = (tag) => ({
 	slug: tag.slug,
 	categoryIds: Array.isArray(tag.categoryIds) ? tag.categoryIds.map((category) => String(category?._id || category)) : [],
 	usageCount: tag.usageCount ?? 0,
+	postCount: tag.postCount ?? 0,
 	isActive: tag.isActive !== false,
 	createdAt: tag.createdAt,
 	updatedAt: tag.updatedAt,

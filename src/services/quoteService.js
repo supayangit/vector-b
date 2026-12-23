@@ -1,7 +1,7 @@
 import { CDN_BASE_URL } from '../config/env.js'
 import { getLeadQuoteSlug, getPublicQuoteById as getPublicQuoteByIdRow, getPublicQuoteBySlug, getPublicSpeakerProfile as getPublicSpeakerProfileRow, listPublishedQuotes } from '../repositories/quoteRepository.js'
 
-const imageWithUrl = (image) => {
+export const imageWithUrl = (image) => {
   if (!image) return null
   const { key, ...metadata } = image
   return {

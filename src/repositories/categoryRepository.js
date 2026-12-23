@@ -2,7 +2,7 @@ import { getPool, withTransaction } from '../config/pg.js'
 import { generateId } from '../utils/id.js'
 import { db, idString, mapDbError, pageOptions, requiredText } from './contentRepositoryUtils.js'
 
-const serialize = (r) => r && ({ _id:String(r._id), name:r.name, slug:r.slug, thumbnailUrl:r.thumbnailUrl, thumbnailSource:r.thumbnailSource, thumbnailKey:r.thumbnailKey, thumbnailVideoId:r.thumbnailVideoId == null ? null : String(r.thumbnailVideoId), tagIds:r.tagIds || [], usageCount:r.usageCount, isActive:r.isActive, priorityIndex:r.priorityIndex, isSticky:r.isSticky, createdAt:r.createdAt, updatedAt:r.updatedAt })
+const serialize = (r) => r && ({ _id:String(r._id), name:r.name, slug:r.slug, thumbnailUrl:r.thumbnailUrl, thumbnailSource:r.thumbnailSource, thumbnailKey:r.thumbnailKey, thumbnailVideoId:r.thumbnailVideoId == null ? null : String(r.thumbnailVideoId), tagIds:r.tagIds || [], usageCount:r.usageCount, postCount:r.postCount == null ? undefined : Number(r.postCount), isActive:r.isActive, priorityIndex:r.priorityIndex, isSticky:r.isSticky, createdAt:r.createdAt, updatedAt:r.updatedAt })
 const categorySelect = `SELECT c.id AS "_id",c.name,c.slug,c.thumbnail_url AS "thumbnailUrl",c.thumbnail_source AS "thumbnailSource",c.thumbnail_key AS "thumbnailKey",c.thumbnail_video_id AS "thumbnailVideoId",c.usage_count AS "usageCount",c.is_active AS "isActive",c.priority_index AS "priorityIndex",c.is_sticky AS "isSticky",c.created_at AS "createdAt",c.updated_at AS "updatedAt",
   COALESCE((SELECT jsonb_agg(jsonb_build_object('_id',t.id,'name',t.name,'slug',t.slug,'usageCount',t.usage_count,'isActive',t.is_active,'createdAt',t.created_at,'updatedAt',t.updated_at) ORDER BY ct.position,t.id) FROM category_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.category_id=c.id),'[]'::jsonb) AS "tagIds"
   FROM categories c`
@@ -36,10 +36,12 @@ export const listAdminCategories = async ({page=1,limit=15,search='',status='',s
   const p=pageOptions({page,limit},100),values=[],where=[]
   if(String(search).trim()){values.push(`%${String(search).trim().replace(/[\\%_]/g,'\\$&')}%`);where.push(`(c.name ILIKE $${values.length} ESCAPE '\\' OR c.slug ILIKE $${values.length} ESCAPE '\\')`)}
   if(String(status).toLowerCase()==='active')where.push('c.is_active=true');else if(String(status).toLowerCase()==='inactive')where.push('c.is_active=false')
-  const sortSql={name_asc:'c.name ASC,c.id ASC',name_desc:'c.name DESC,c.id DESC',videos_asc:'c.usage_count ASC,c.id ASC',videos_desc:'c.usage_count DESC,c.id DESC'}[sort]||'c.created_at DESC,c.id DESC'
+  const postsCountSql='(SELECT count(*) FROM quotes q WHERE q.category_id=c.id)'
+  const sortSql={name_asc:'c.name ASC,c.id ASC',name_desc:'c.name DESC,c.id DESC',posts_asc:`${postsCountSql} ASC,c.id ASC`,posts_desc:`${postsCountSql} DESC,c.id DESC`,videos_asc:`${postsCountSql} ASC,c.id ASC`,videos_desc:`${postsCountSql} DESC,c.id DESC`}[sort]||'c.created_at DESC,c.id DESC'
   const clause=where.length?` WHERE ${where.join(' AND ')}`:''
   const total=await db(executor).query(`SELECT count(*)::int AS count FROM categories c${clause}`,values)
-  const {rows}=await db(executor).query(`${categorySelect}${clause} ORDER BY ${sortSql} LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.limit,p.skip])
+  const adminSelect=categorySelect.replace('FROM categories c',`,${postsCountSql}::int AS "postCount" FROM categories c`)
+  const {rows}=await db(executor).query(`${adminSelect}${clause} ORDER BY ${sortSql} LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.limit,p.skip])
   return {categories:rows.map(serialize),total:total.rows[0].count,page:p.page,limit:p.limit}
 }
 export const updateCategory = async (id,fields,executor) => mapDbError(async()=>{
@@ -52,8 +54,13 @@ export const updateCategory = async (id,fields,executor) => mapDbError(async()=>
   return getCategoryById(id,executor)
 })
 export const deleteCategory = async (id,executor) => mapDbError(async()=>{
-  const category=await getCategoryById(id,executor);if(!category)return null
-  await db(executor).query('DELETE FROM categories WHERE id=$1',[idString(id)])
+  if(!executor)return withTransaction((client)=>deleteCategory(id,client))
+  const normalizedId=idString(id)
+  const locked=await db(executor).query('SELECT id FROM categories WHERE id=$1 FOR UPDATE',[normalizedId])
+  if(!locked.rows[0])return null
+  const category=await getCategoryById(normalizedId,executor)
+  await db(executor).query('UPDATE quotes SET category_id=NULL,updated_at=now() WHERE category_id=$1',[normalizedId])
+  await db(executor).query('DELETE FROM categories WHERE id=$1',[normalizedId])
   return category
 })
 export const replaceCategoryTags = async (categoryId,tagIds,executor) => {

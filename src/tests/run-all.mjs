@@ -37,6 +37,8 @@ const allowlist = new Set([
   './src/tests/subscriptionLifecycle.test.mjs',
   './src/tests/phase7Aggregation.test.mjs',
   './src/tests/healthContract.test.mjs',
+  './src/tests/quoteReadsApi.test.mjs',
+  './src/tests/quoteSocialCardDownload.test.mjs',
   './src/tests/phase7Http.test.mjs',
   './src/tests/phase7RepositoryUnit.test.mjs',
   './src/tests/runnerOutputSanitization.test.mjs',

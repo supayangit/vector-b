@@ -48,6 +48,7 @@ const toAdminCategory = (category, tags = []) => ({
 		? tags.map((tag) => ({ id: String(tag._id || tag.id), name: tag.name, slug: tag.slug }))
 		: [],
 	usageCount: category.usageCount ?? 0,
+	postCount: category.postCount ?? 0,
 	isActive: category.isActive !== false,
 	// Hybrid Velocity rail pinning (echoed so toggle responses reflect the
 	// persisted state).

@@ -3,6 +3,12 @@ import { pageOptions } from './contentRepositoryUtils.js'
 
 const q = (executor, text, values = []) => (executor || { query: pgQuery }).query(text, values)
 
+// Shared PostgreSQL transaction lock for every write that can affect lead state.
+// The two-int key is stable across backend processes and database connections.
+const LEAD_STORY_LOCK_KEY = [1448362819, 1]
+export const lockLeadStory = async (executor) => q(executor,
+  'SELECT pg_advisory_xact_lock($1::integer,$2::integer)', LEAD_STORY_LOCK_KEY)
+
 const imageObject = (alias) => `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE jsonb_build_object(
   'id', ${alias}.id, 'key', ${alias}.r2_key, 'alt', ${alias}.alt_text, 'credit', ${alias}.credit,
   'license', ${alias}.license, 'mimeType', ${alias}.mime_type, 'width', ${alias}.width, 'height', ${alias}.height
@@ -101,9 +107,22 @@ export const setPostStatus = async (id, { status, publishedAt, isLead }, executo
 export const clearPublishedLead = async (exceptId, executor) => q(executor,
   `UPDATE quotes SET is_lead=false,updated_at=now() WHERE status='published' AND is_lead AND id<>$1::uuid`, [exceptId])
 
-export const deleteDraftPost = async (id, executor) => {
+export const deletePost = async (id, executor) => {
   await q(executor, 'DELETE FROM corrections WHERE quote_id=$1::uuid', [id])
-  return rowResult(await q(executor, `DELETE FROM quotes WHERE id=$1::uuid AND status='draft' RETURNING id`, [id]))
+  return rowResult(await q(executor, 'DELETE FROM quotes WHERE id=$1::uuid RETURNING id', [id]))
+}
+
+export const lockPostsForBatchDelete = async (ids, executor) => {
+  const result = await q(executor,
+    'SELECT id,status FROM quotes WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids])
+  return result.rows
+}
+
+export const deletePosts = async (ids, executor) => {
+  await q(executor, 'DELETE FROM corrections WHERE quote_id=ANY($1::uuid[])', [ids])
+  const result = await q(executor,
+    'DELETE FROM quotes WHERE id=ANY($1::uuid[]) RETURNING id', [ids])
+  return result.rows.map((row) => String(row.id))
 }
 
 export const addPostCorrection = async (id, note, executor) => rowResult(await q(executor,

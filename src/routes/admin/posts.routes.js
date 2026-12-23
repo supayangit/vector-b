@@ -1,7 +1,7 @@
 import express from 'express'
 import multer from 'multer'
 import {
-  addCorrection, createPost, createSpeaker, deletePost, deleteSpeaker, deleteSpeakerPhoto, getPost, listPosts, listSpeakers,
+  addCorrection, createPost, createSpeaker, deletePost, deletePostsBatch, deleteSpeaker, deleteSpeakerPhoto, getPost, listPosts, listSpeakers,
   listSpeakerPhotos, publishPost, retractPost, setSpeakerDefaultPhoto, updatePost, updateSpeaker, uploadImage, uploadSpeakerPhoto,
 } from '../../controllers/admin/post.controller.js'
 import {
@@ -30,6 +30,7 @@ const parseImage = (field) => (req, res, next) => imageUpload.single(field)(req,
 
 router.get('/posts', listPosts)
 router.post('/posts', createPost)
+router.delete('/posts/batch', deletePostsBatch)
 router.post('/posts/:id/publish', publishPost)
 router.post('/posts/:id/retract', retractPost)
 router.post('/posts/:id/corrections', addCorrection)
