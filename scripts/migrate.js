@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { DATABASE_URL_UNPOOLED } from "../src/config/env.js";
-import { assertMigrationChecksums, sha256 } from "./migration-checksum.js";
+import { assertMigrationChecksums, lineEndingSha256Variants, sha256 } from "./migration-checksum.js";
 
 const { Client } = pg;
 const command = process.argv[2];
@@ -36,7 +36,18 @@ if (!["up", "status"].includes(command)) {
 		const migrationChecks = [];
 		for (const filename of files) {
 			const sql = await readFile(path.join(dir, filename), "utf8");
-			migrationChecks.push({ filename, checksum: sha256(sql) });
+			const checksum = sha256(sql);
+			const recorded = applied.get(filename);
+			if (command === "up" && recorded && recorded !== checksum && lineEndingSha256Variants(sql).includes(recorded)) {
+				const result = await client.query(
+					"UPDATE schema_migrations SET checksum = $2 WHERE filename = $1 AND checksum = $3",
+					[filename, checksum, recorded],
+				);
+				if (result.rowCount !== 1) throw new Error(`could not normalize line-ending checksum for ${filename}`);
+				applied.set(filename, checksum);
+				console.log(`[db:migrate] normalized line-ending checksum for ${filename}`);
+			}
+			migrationChecks.push({ filename, checksum });
 		}
 		assertMigrationChecksums(migrationChecks, applied);
 		if (command === "status") {
