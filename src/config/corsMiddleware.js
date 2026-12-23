@@ -4,6 +4,8 @@ import { FRONTEND_URL } from "./env.js";
 const allowedOrigins = new Set([
     "https://VECTORxx.vercel.app",
     "https://www.VECTORxx.vercel.app",
+    "https://vectornow.site",
+    "https://www.vectornow.site",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     FRONTEND_URL,

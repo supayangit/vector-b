@@ -87,7 +87,7 @@ export const collectDashboardMetrics = async ({
 					totalLikes,
 					totalDislikes,
 					totalComments,
-					posts: { total: Number(postStats?.total_posts || 0), totalReads: Number(postStats?.total_reads || 0), totalLikes: Number(postStats?.total_likes || 0), thisWeek: Number(postStats?.this_week || 0), thisMonth: Number(postStats?.this_month || 0) },
+					posts: { total: Number(postStats?.total_posts || 0), totalReads: Number(postStats?.total_reads || 0), totalLikes: Number(postStats?.total_likes || 0), totalComments: Number(postStats?.total_comments || 0), thisWeek: Number(postStats?.this_week || 0), thisMonth: Number(postStats?.this_month || 0) },
 				},
 				growth: {
 					usersThisWeek,

@@ -32,7 +32,7 @@ const values = [20, 4, 8, 10, [
   { status: 'draft', count: '1' },
 ], 3, 5, {
   total_views: '101', total_likes: '31', total_dislikes: '4', total_comments: '18',
-}, { total_posts: '9', total_reads: '40', total_likes: '6', this_week: '2', this_month: '3' }, [
+}, { total_posts: '9', total_reads: '40', total_likes: '6', total_comments: '3', this_week: '2', this_month: '3' }, [
   { status: 'draft', count: '1' }, { status: 'review', count: '2' }, { status: 'published', count: '4' }, { status: 'retracted', count: '2' },
 ]]
 pending.forEach((item, index) => item.resolve(values[index]))
@@ -53,14 +53,14 @@ assert.deepEqual(result.data.overview, {
   totalLikes: 31,
   totalDislikes: 4,
   totalComments: 18,
-  posts: { total: 9, totalReads: 40, totalLikes: 6, thisWeek: 2, thisMonth: 3 },
+  posts: { total: 9, totalReads: 40, totalLikes: 6, totalComments: 3, thisWeek: 2, thisMonth: 3 },
 })
 assert.deepEqual(result.data.growth, { usersThisWeek: 4, usersThisMonth: 8, videosThisWeek: 3, videosThisMonth: 5 })
 assert.deepEqual(result.data.contentPipeline, {
   draft: 1, processing: 2, ready: 0, published: 7, archived: 0, failed: 0,
   posts: { draft: 1, review: 2, published: 4, retracted: 2 },
 })
-assert.deepEqual(result.data.overview.posts, { total: 9, totalReads: 40, totalLikes: 6, thisWeek: 2, thisMonth: 3 })
+assert.deepEqual(result.data.overview.posts, { total: 9, totalReads: 40, totalLikes: 6, totalComments: 3, thisWeek: 2, thisMonth: 3 })
 const ranges = getDhakaCalendarRanges(new Date('2026-12-31T20:00:00.000Z'))
 assert.equal(ranges.weekStart.toISOString(), '2026-12-27T18:00:00.000Z')
 assert.equal(ranges.nextWeekStart.toISOString(), '2027-01-03T18:00:00.000Z')

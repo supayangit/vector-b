@@ -22,7 +22,7 @@ export const getAuth = () => {
 
     secret: BETTER_AUTH_SECRET,
     baseURL: BETTER_AUTH_URL,
-    trustedOrigins: [FRONTEND_URL],
+    trustedOrigins: [...new Set([FRONTEND_URL, 'https://vectornow.site', 'https://www.vectornow.site'].filter(Boolean))],
     databaseHooks: {
       user: {
         create: {
