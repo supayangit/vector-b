@@ -2,6 +2,7 @@ import { getLeadQuote, getQuoteDetail, getQuoteDetailById, getQuoteFeed } from '
 import { getQuoteInteraction, getQuoteLibrary, setQuoteLike, setQuoteSave } from '../services/quoteInteractionService.js'
 import { createQuoteGuestId, issueQuoteGuestCookie, readQuoteGuestId } from '../utils/quoteGuestIdentity.js'
 import { recordQuoteRead } from '../services/quoteReadService.js'
+import { recordQuoteShare } from '../services/quoteShareService.js'
 
 export const MAX_QUOTE_SEARCH_LENGTH = 100
 
@@ -126,4 +127,16 @@ export const recordQuoteReadEvent = async (req, res) => {
     const data = await recordQuoteRead({ quoteId: req.params.id, eventId: body.eventId })
     return res.status(200).json({ success: true, data })
   } catch (error) { return interactionError(res, error, 'Could not record quote read') }
+}
+
+export const recordQuoteShareEvent = async (req, res) => {
+  const body = req.body
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || Object.keys(body).sort().join(',') !== 'eventId,platform') {
+    return res.status(400).json({ success: false, message: 'Request body must contain eventId and platform' })
+  }
+  try {
+    const data = await recordQuoteShare({ quoteId: req.params.id, eventId: body.eventId, platform: body.platform })
+    return res.status(200).json({ success: true, data })
+  } catch (error) { return interactionError(res, error, 'Could not record quote share') }
 }

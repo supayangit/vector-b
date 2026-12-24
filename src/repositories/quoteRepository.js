@@ -36,6 +36,7 @@ export const QUOTE_SELECT = `
     q.status,
     q.is_lead,
     q.read_count,
+    q.share_count,
     q.published_at,
     linked_video.video
   FROM quotes q

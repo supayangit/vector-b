@@ -80,6 +80,16 @@ export const quoteReadLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Article share actions are explicit user interactions and use their own
+// bounded budget rather than relying only on the general API limiter.
+export const quoteShareLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: { success: false, message: 'Too many quote share requests, please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
 // Dedicated limiter for admin API routes (/api/admin/*) — sits behind the
 // verifyAdmin role gate. Admin dashboards legitimately burst well past
 // public traffic (multi-widget polling, bulk list/table actions), so the
