@@ -135,7 +135,7 @@ export const processVisualAssetJob = async (job) => {
     await job.updateProgress({ stage: 'uploaded', percent: 92 })
     const stored = await persistVisualAsset({
       assetId: asset.id, image: result, key,
-      alt: asset.templateId === 'feed-thumbnail' ? 'Context photograph' : `${source.speakerName || 'Speaker'} quote card`,
+      alt: source.headline || (asset.templateId === 'feed-thumbnail' ? 'Context photograph' : `${source.speakerName || 'Speaker'} quote card`),
       credit: source.contextCredit || source.speakerCredit || '', license: source.contextLicense || source.speakerLicense || null,
     })
     if (stored.stale) {

@@ -86,6 +86,8 @@ export const savePost = async (data, executor, id = null) => {
     : await q(executor, `INSERT INTO quotes (${POST_COLUMNS.join(',')}) VALUES (${POST_KEYS.map((_, i) => `$${i + 1}`).join(',')}) RETURNING id`, values)
   if (!result.rows[0]) return null
   const postId = result.rows[0].id
+  await q(executor, `UPDATE images i SET alt_text=q.headline
+    FROM quotes q WHERE q.id=$1::uuid AND i.id=q.context_image_id AND NULLIF(btrim(q.headline),'') IS NOT NULL`, [postId])
   if (Array.isArray(data.tagIds)) {
     await q(executor, 'DELETE FROM quote_tags WHERE quote_id=$1::uuid', [postId])
     for (const tagId of [...new Set(data.tagIds.map(String))]) {

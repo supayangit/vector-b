@@ -5,7 +5,7 @@ const q = (executor, text, values = []) => (executor || { query: pgQuery }).quer
 const one = (result) => result.rows[0] || null
 
 export const getVisualSource = async (quoteId, executor) => one(await q(executor, `
-  SELECT q.id AS "quoteId",q.quote_original AS quote,q.speaker_id AS "speakerId",q.speaker_role AS role,
+  SELECT q.id AS "quoteId",q.headline,q.quote_original AS quote,q.speaker_id AS "speakerId",q.speaker_role AS role,
     s.name AS "speakerName",q.context_image_id AS "contextImageId",q.speaker_photo_id AS "speakerPhotoId",
     q.said_at AS "saidAt",q.said_where AS "saidWhere",q.verification,q.status,
     ci.r2_key AS "contextKey",ci.mime_type AS "contextMime",ci.credit AS "contextCredit",ci.license AS "contextLicense",
