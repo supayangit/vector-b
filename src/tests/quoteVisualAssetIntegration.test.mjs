@@ -5,6 +5,7 @@ import { validateVisualAssetParams } from '../controllers/admin/quoteVisualAsset
 import { FEED_THUMBNAIL_TEMPLATE_VERSION, SOCIAL_TEMPLATE_VERSION } from '../services/image/visualAssetVersions.js'
 import { isPublicSocialCard } from '../services/image/visualAssetSource.js'
 import { socialCardSourceIsCurrentSql } from '../repositories/quoteVisualSourceSql.js'
+import { QUOTE_SELECT } from '../repositories/quoteRepository.js'
 
 const validId = 'f8bba2c4-5a20-4c18-87ba-a7f944dc2280'
 const response = () => ({ statusCode: 200, body: null, status(code) { this.statusCode = code; return this }, json(body) { this.body = body; return this } })
@@ -85,6 +86,9 @@ test('public SQL eligibility compares snapshots with the live post and excludes 
     'source_said_at', 'source_said_where', 'source_verification', "to_jsonb(sc)->>'source_status' IS NOT NULL",
   ]) assert.ok(predicate.includes(column), `source SQL checks ${column}`)
   assert.match(predicate, /q\.status = 'retracted'/u)
+  assert.match(QUOTE_SELECT, /ORDER BY current_card\.is_primary DESC/u)
+  assert.doesNotMatch(QUOTE_SELECT, /current_card\.public_primary/u)
+  assert.match(QUOTE_SELECT, /current_card\.status/u)
 })
 
 test('visual asset route rejects malformed post and asset IDs with HTTP 400', () => {

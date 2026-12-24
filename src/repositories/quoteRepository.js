@@ -2,7 +2,7 @@ import { query } from '../config/pg.js'
 import { FEED_THUMBNAIL_TEMPLATE_VERSION, SOCIAL_TEMPLATE_VERSION } from '../services/image/visualAssetVersions.js'
 import { feedThumbnailSourceIsCurrentSql, socialCardSourceIsCurrentSql } from './quoteVisualSourceSql.js'
 
-const QUOTE_SELECT = `
+export const QUOTE_SELECT = `
   SELECT
     q.id,
     q.slug,
@@ -74,7 +74,7 @@ const QUOTE_SELECT = `
   LEFT JOIN LATERAL (
     SELECT json_agg(json_build_object('id', current_card.id, 'templateId', current_card.template_id, 'version', current_card.template_version,
       'status', current_card.status, 'width', current_card.width, 'height', current_card.height, 'primary', current_card.is_primary,
-      'key', current_card.r2_key, 'alt', current_card.alt_text) ORDER BY current_card.public_primary DESC, current_card.template_id) AS cards
+      'key', current_card.r2_key, 'alt', current_card.alt_text) ORDER BY current_card.is_primary DESC, current_card.template_id) AS cards
     FROM (
       SELECT DISTINCT ON (sc.template_id) sc.id,sc.template_id,sc.template_version,sc.status,sc.width,sc.height,sc.is_primary,
         i.r2_key, i.alt_text, sc.created_at
