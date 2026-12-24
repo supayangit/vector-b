@@ -71,11 +71,6 @@ const QUOTE_SELECT = `
       'key', i.r2_key, 'alt', i.alt_text) ORDER BY sc.is_primary DESC, sc.created_at) AS cards
     FROM quote_social_cards sc JOIN images i ON i.id = sc.image_id
     WHERE sc.quote_id = q.id AND sc.template_id <> 'feed-thumbnail' AND sc.template_version=1 AND sc.status = 'ready'
-      AND sc.source_quote IS NOT DISTINCT FROM q.quote_original
-      AND sc.source_speaker_id IS NOT DISTINCT FROM q.speaker_id
-      AND sc.source_speaker_role IS NOT DISTINCT FROM q.speaker_role
-      AND sc.source_context_image_id IS NOT DISTINCT FROM q.context_image_id
-      AND sc.source_speaker_photo_id IS NOT DISTINCT FROM q.speaker_photo_id
   ) social_cards ON TRUE
   LEFT JOIN LATERAL (
     SELECT json_build_object('id', v.id, 'slug', v.slug, 'title', v.title, 'status', v.status,
