@@ -77,7 +77,7 @@ const fitQuote = async (quote, { width, height, maxSize, minSize = 44, weight = 
 
 const svgBuffer = (body, width = CARD_WIDTH, height = CARD_HEIGHT) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`)
 const svgText = (text, x, y, size, fill, family = SANS, weight = 400, extra = '') => `<text x="${x}" y="${y}" font-family="${family}" font-size="${size}" font-weight="${weight}" fill="${fill}" ${extra}>${escapeXml(text)}</text>`
-const svgMultiline = (lines, x, top, size, lineHeight, fill, family = SERIF, weight = 400) => lines.map((line, index) => svgText(line, x, top + size + index * lineHeight, size, fill, family, weight)).join('')
+const svgMultiline = (lines, x, top, size, lineHeight, fill, family = SERIF, weight = 400, anchor = 'start') => lines.map((line, index) => svgText(line, x, top + size + index * lineHeight, size, fill, family, weight, anchor === 'start' ? '' : `text-anchor="${anchor}"`)).join('')
 
 const placeholder = (width, height, label) => {
   const cx = Math.round(width / 2)
@@ -89,27 +89,27 @@ const placeholder = (width, height, label) => {
   return svgBuffer(`<rect width="${width}" height="${height}" fill="#788198"/><circle cx="${cx}" cy="${headY}" r="${radius}" fill="#aeb5c4"/><path d="M${cx - radius * 2.1} ${bodyY + radius * 2.4}c0-${radius * 2.25} ${radius * 1.1}-${radius * 3.1} ${radius * 2.1}-${radius * 3.1}s${radius * 2.1} ${radius * 0.85} ${radius * 2.1} ${radius * 3.1}v${radius * 0.6}h-${radius * 4.2}z" fill="#aeb5c4"/>${svgText(label, cx, height - 34, labelSize, '#ffffff', SANS, 600, 'text-anchor="middle"')}`, width, height)
 }
 
-const renderImageCrop = async (input, width, height, position = 'attention') => {
-  if (!input) return placeholder(width, height, 'Photo unavailable')
-  const background = await sharp({ create: { width, height, channels: 3, background: '#788198' } }).png().toBuffer()
-  const resized = await sharp(input, { limitInputPixels: 40000000 })
-    .resize(width, height, { fit: 'cover', position, withoutEnlargement: true })
+export const renderPhotoFrame = async (input, width, height, position = 'attention', label = 'Photo unavailable') => {
+  if (!input) return placeholder(width, height, label)
+  return sharp(input, { limitInputPixels: 40000000 })
+    .rotate()
+    .resize(width, height, { fit: 'cover', position, withoutEnlargement: false })
     .png().toBuffer()
-  const metadata = await sharp(resized).metadata()
-  return sharp(background).composite([{ input: resized, left: Math.floor((width - metadata.width) / 2), top: position === 'north' ? 0 : Math.floor((height - metadata.height) / 2) }]).png().toBuffer()
 }
 
-const verificationMarkup = ({ verification, retracted }, dark) => {
+export const verificationMarkup = ({ verification, retracted }, dark) => {
   const label = String(verification || 'reported').toLowerCase()
+  if (label === 'verified' && !retracted) return ''
   const isFake = label === 'fake'
   const primaryText = isFake ? '#ffffff' : NAVY
   const primaryFill = isFake ? CORAL : (dark ? CREAM : 'none')
   const primaryStroke = isFake ? CORAL : (dark ? CREAM : NAVY)
   const statusWidth = Math.max(180, label.length * 19 + 56)
-  const first = `<rect x="${CARD_WIDTH - statusWidth - 56}" y="52" width="${statusWidth}" height="62" rx="31" fill="${primaryFill}" stroke="${primaryStroke}" stroke-width="3"/>${svgText(label.toUpperCase(), CARD_WIDTH - statusWidth / 2 - 56, 93, 28, primaryText, SANS, 700, 'text-anchor="middle"')}`
-  if (!retracted) return first
   const x = CARD_WIDTH - statusWidth - 56
-  return `${first}<rect x="${x - 240}" y="52" width="220" height="62" rx="31" fill="${CORAL}"/><text x="${x - 130}" y="93" font-family="${SANS}" font-size="28" font-weight="700" fill="#ffffff" text-anchor="middle">RETRACTED</text>`
+  const first = label === 'verified' ? '' : `<rect x="${x}" y="52" width="${statusWidth}" height="62" rx="31" fill="${primaryFill}" stroke="${primaryStroke}" stroke-width="3"/>${svgText(label.toUpperCase(), x + statusWidth / 2, 93, 28, primaryText, SANS, 700, 'text-anchor="middle"')}`
+  if (!retracted) return first
+  const retractedX = label === 'verified' ? CARD_WIDTH - 276 : x - 240
+  return `${first}<rect x="${retractedX}" y="52" width="220" height="62" rx="31" fill="${CORAL}"/><text x="${retractedX + 110}" y="93" font-family="${SANS}" font-size="28" font-weight="700" fill="#ffffff" text-anchor="middle">RETRACTED</text>`
 }
 
 const wordmark = (x, y, color, inBox = false) => {
@@ -129,7 +129,7 @@ const datePlaceText = ({ saidAt, saidWhere }) => {
 }
 
 const circularPhotoLayers = async (speakerBuffer, diameter, left, top, ringColor, ringWidth = 8) => {
-  const photo = await renderImageCrop(speakerBuffer, diameter, diameter, 'attention')
+  const photo = await renderPhotoFrame(speakerBuffer, diameter, diameter, 'north')
   const mask = svgBuffer(`<circle cx="${diameter / 2}" cy="${diameter / 2}" r="${diameter / 2 - ringWidth}" fill="#fff"/><circle cx="${diameter / 2}" cy="${diameter / 2}" r="${diameter / 2 - ringWidth / 2}" fill="none" stroke="${ringColor}" stroke-width="${ringWidth}"/>`, diameter, diameter)
   const clipped = await sharp(photo).composite([{ input: mask, blend: 'dest-in' }, { input: svgBuffer(`<circle cx="${diameter / 2}" cy="${diameter / 2}" r="${diameter / 2 - ringWidth / 2}" fill="none" stroke="${ringColor}" stroke-width="${ringWidth}"/>`, diameter, diameter) }]).png().toBuffer()
   return { input: clipped, left, top }
@@ -149,11 +149,16 @@ const cardSvg = async ({ templateId, quote, speakerName, role, verification, ret
     body += `${svgText(cleanName, 264, speakerY + 62, 46, '#ffffff', SANS, 700)}${svgText(cleanRole || 'Role not provided', 264, speakerY + 112, 32, '#e3e6ed', SANS, 400)}<path d="M64 1194H1016" stroke="#e3e6ed" stroke-opacity=".5" stroke-width="2"/>${details ? svgText(details, 64, 1262, 28, '#ffffff', SANS, 400) : ''}${svgText('vectornow.site', 1016, 1262, 28, '#ffffff', SANS, 700, 'text-anchor="end"')}`
   } else if (templateId === 'signature-design') {
     quoteLayout = await fitQuote(quote, { width: 936, height: 450, maxSize: 82, weight: 700 })
-    const quoteTop = 430 + (450 - quoteLayout.height) / 2
-    body = `<rect width="1080" height="1350" fill="${CREAM}"/><rect width="1080" height="18" fill="${CORAL}"/>${wordmark(72, 122, NAVY)}${verificationMarkup({ verification, retracted }, false)}<text x="82" y="330" font-family="${SERIF}" font-size="112" font-weight="700" fill="${CORAL}">“</text>${svgMultiline(quoteLayout.lines, 72, quoteTop, quoteLayout.size, quoteLayout.lineHeight, NAVY, SERIF, 700)}<rect y="950" width="1080" height="400" fill="${NAVY}"/>${svgText(cleanName, 340, 1060, 52, '#ffffff', SANS, 700)}${svgText(cleanRole || 'Role not provided', 340, 1118, 34, '#d9deea', SANS, 400)}${details ? svgText(details, 72, 1288, 28, '#d9deea', SANS, 400) : ''}${svgText('vectornow.site', 1008, 1288, 28, '#ffffff', SANS, 700, 'text-anchor="end"')}`
+    const groupTop = 188 + (720 - (194 + 48 + quoteLayout.height)) / 2
+    const quoteTop = groupTop + 159
+    body = `<rect width="1080" height="1350" fill="${CREAM}"/><rect width="1080" height="18" fill="${CORAL}"/>${wordmark(72, 122, NAVY)}${verificationMarkup({ verification, retracted }, false)}<text x="540" y="${groupTop + 230}" font-family="${SERIF}" font-size="260" font-weight="700" fill="${CORAL}" text-anchor="middle">“</text>${svgMultiline(quoteLayout.lines, 540, quoteTop, quoteLayout.size, quoteLayout.lineHeight, NAVY, SERIF, 700, 'middle')}<rect y="950" width="1080" height="400" fill="${NAVY}"/>${svgText(cleanName, 340, 1060, 52, '#ffffff', SANS, 700)}${svgText(cleanRole || 'Role not provided', 340, 1118, 34, '#d9deea', SANS, 400)}${details ? svgText(details, 72, 1288, 28, '#d9deea', SANS, 400) : ''}${svgText('vectornow.site', 1008, 1288, 28, '#ffffff', SANS, 700, 'text-anchor="end"')}`
   } else {
-    quoteLayout = await fitQuote(quote, { width: 968, height: 375, maxSize: 60 })
-    body = `<rect y="760" width="1080" height="590" fill="${NAVY}"/><rect y="760" width="1080" height="12" fill="${CORAL_ON_DARK}"/>${wordmark(76, 108, '#ffffff', true)}${verificationMarkup({ verification, retracted }, true)}${svgMultiline(quoteLayout.lines, 56, 810, quoteLayout.size, quoteLayout.lineHeight, '#ffffff', SERIF, 400)}${svgText(cleanName, 56, 1210, 44, CORAL_ON_DARK, SANS, 300)}${svgText(cleanRole || 'Role not provided', 56, 1256, 30, '#d9deea', SANS, 400)}${details ? svgText(details, 56, 1320, 28, '#d9deea', SANS, 400) : ''}${svgText('vectornow.site', 1024, 1320, 30, '#ffffff', SANS, 700, 'text-anchor="end"')}`
+    const quoteWithMarks = `“${String(quote || '').trim().replace(/^[\u201c\u2018"']|[\u201d\u2019"']$/gu, '').trim()}”`
+    quoteLayout = await fitQuote(quoteWithMarks, { width: 968, height: 374, maxSize: 60 })
+    const quoteAreaTop = 796
+    const quoteAreaHeight = 374
+    const quoteTop = quoteAreaTop + (quoteAreaHeight - quoteLayout.height) / 2
+    body = `<rect y="760" width="1080" height="590" fill="${NAVY}"/><rect y="760" width="1080" height="12" fill="${CORAL_ON_DARK}"/>${wordmark(76, 108, '#ffffff', true)}${verificationMarkup({ verification, retracted }, true)}${svgMultiline(quoteLayout.lines, 56, quoteTop, quoteLayout.size, quoteLayout.lineHeight, '#ffffff', SERIF, 400)}${svgText(cleanName, 56, 1210, 44, CORAL_ON_DARK, SANS, 300)}${svgText(cleanRole || 'Role not provided', 56, 1256, 30, '#d9deea', SANS, 400)}${details ? svgText(details, 56, 1320, 28, '#d9deea', SANS, 400) : ''}${svgText('vectornow.site', 1024, 1320, 30, '#ffffff', SANS, 700, 'text-anchor="end"')}`
   }
   return { svg: svgBuffer(body), quoteLayout }
 }
@@ -168,18 +173,15 @@ export async function renderSocialCard({ templateId, contextBuffer, speakerBuffe
   } else if (templateId === 'signature-design') {
     composites.push(await circularPhotoLayers(speakerBuffer, 220, 72, 984, CORAL_ON_DARK, 8))
   } else {
-    const context = await renderImageCrop(contextBuffer, CARD_WIDTH, 760, 'attention')
-    const portrait = await renderImageCrop(speakerBuffer, 520, 650, 'north')
-    const portraitFrame = svgBuffer('<rect width="540" height="670" fill="#ffffff"/>', 540, 670)
+    const context = await renderPhotoFrame(contextBuffer, CARD_WIDTH, 760, 'attention')
+    const portrait = await renderPhotoFrame(speakerBuffer, 500, 630, 'north')
+    const portraitFrame = svgBuffer('<rect width="520" height="650" fill="#ffffff"/>', 520, 650)
     composites.unshift({ input: context, left: 0, top: 0 })
     composites.push({ input: portraitFrame, left: 484, top: 140 }, { input: portrait, left: 494, top: 150 })
   }
-  const background = templateId === 'signature-design'
-    ? sharp({ create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 3, background: CREAM } })
-    : contextBuffer
-      ? sharp(contextBuffer, { limitInputPixels: 40000000 })
-      : sharp({ create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 3, background: '#788198' } })
-  const data = await background.resize(CARD_WIDTH, CARD_HEIGHT, { fit: 'cover', position: 'attention' }).composite(composites).webp({ quality: 88, effort: 4 }).toBuffer()
+  if (templateId === 'editorial-photograph') composites.unshift({ input: await renderPhotoFrame(contextBuffer, CARD_WIDTH, CARD_HEIGHT, 'attention') })
+  const background = sharp({ create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 3, background: CREAM } })
+  const data = await background.composite(composites).webp({ quality: 88, effort: 4 }).toBuffer()
   return { data, width: CARD_WIDTH, height: CARD_HEIGHT, mimeType: 'image/webp' }
 }
 
@@ -189,8 +191,8 @@ export async function renderFeedThumbnail(contextBuffer, speakerBuffer) {
   const speakerWidth = 480
   const dividerWidth = 10
   const contextWidth = width - speakerWidth - dividerWidth
-  const speaker = await renderImageCrop(speakerBuffer, speakerWidth, height, 'north')
-  const context = await renderImageCrop(contextBuffer, contextWidth, height, 'attention')
+  const speaker = await renderPhotoFrame(speakerBuffer, speakerWidth, height, 'north')
+  const context = await renderPhotoFrame(contextBuffer, contextWidth, height, 'attention')
   const divider = svgBuffer(`<rect width="${dividerWidth}" height="${height}" fill="${CORAL}"/>`, dividerWidth, height)
   const data = await sharp({ create: { width, height, channels: 3, background: '#788198' } })
     .composite([{ input: speaker, left: 0, top: 0 }, { input: divider, left: speakerWidth, top: 0 }, { input: context, left: speakerWidth + dividerWidth, top: 0 }])

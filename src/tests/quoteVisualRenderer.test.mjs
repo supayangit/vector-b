@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {
-  escapeSvgText, renderFeedThumbnail, renderSocialCard, SOCIAL_TEMPLATES, wrapTextByMeasurement,
+  escapeSvgText, renderFeedThumbnail, renderPhotoFrame, renderSocialCard, SOCIAL_TEMPLATES, verificationMarkup,
+  wrapTextByMeasurement, FEED_THUMBNAIL_TEMPLATE_VERSION, SOCIAL_TEMPLATE_VERSION,
 } from '../services/image/quoteVisualRenderer.js'
 
 const context = await sharp({ create: { width: 960, height: 640, channels: 3, background: '#556677' } }).png().toBuffer()
@@ -52,6 +53,55 @@ test('reported, fake, and retracted labels and escaping survive SVG composition'
   assert.equal(escapeSvgText('<script a="b">&\'x</script>'), '&lt;script a=&quot;b&quot;&gt;&amp;&apos;x&lt;/script&gt;')
 })
 
+test('verified cards have no badge while reported, fake, and retracted labels remain', () => {
+  for (const dark of [false, true]) {
+    assert.equal(verificationMarkup({ verification: 'verified' }, dark), '')
+    assert.equal(verificationMarkup({ verification: 'verified', retracted: true }, dark).includes('RETRACTED'), true)
+    assert.equal(verificationMarkup({ verification: 'verified', retracted: true }, dark).includes('VERIFIED'), false)
+    assert.match(verificationMarkup({ verification: 'reported' }, dark), /REPORTED/u)
+    assert.match(verificationMarkup({ verification: 'fake' }, dark), /FAKE/u)
+  }
+})
+
+test('every photo frame fills exactly for square, landscape, portrait, wide, and tall sources', async () => {
+  const sourceSizes = [[533, 533], [480, 270], [200, 200], [4000, 1000], [600, 2000]]
+  const frames = [
+    ['editorial background', 1080, 1350, 'attention'],
+    ['layered context', 1080, 760, 'attention'],
+    ['layered portrait inner area', 500, 630, 'north'],
+    ['editorial round avatar', 168, 168, 'north'],
+    ['signature round avatar', 220, 220, 'north'],
+    ['thumbnail speaker', 480, 720, 'north'],
+    ['thumbnail context', 790, 720, 'attention'],
+  ]
+  const expected = [73, 119, 181]
+  for (const [sourceWidth, sourceHeight] of sourceSizes) {
+    const source = await sharp({ create: { width: sourceWidth, height: sourceHeight, channels: 3, background: { r: expected[0], g: expected[1], b: expected[2] } } }).png().toBuffer()
+    for (const [label, width, height, position] of frames) {
+      const output = await renderPhotoFrame(source, width, height, position)
+      const { data, info } = await sharp(output).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      assert.equal(info.width, width, `${label} from ${sourceWidth}x${sourceHeight} width`)
+      assert.equal(info.height, height, `${label} from ${sourceWidth}x${sourceHeight} height`)
+      for (let index = 0; index < data.length; index += 3) {
+        if (data[index] !== expected[0] || data[index + 1] !== expected[1] || data[index + 2] !== expected[2]) {
+          assert.fail(`${label} from ${sourceWidth}x${sourceHeight} contains non-photo pixels`)
+        }
+      }
+    }
+  }
+  for (const [label, width, height, position] of frames) {
+    const missing = await renderPhotoFrame(null, width, height, position, `${label} missing`)
+    const metadata = await sharp(missing).metadata()
+    assert.equal(metadata.width, width, `${label} missing-photo placeholder width`)
+    assert.equal(metadata.height, height, `${label} missing-photo placeholder height`)
+  }
+})
+
+test('social and feed template versions advance together', () => {
+  assert.equal(SOCIAL_TEMPLATE_VERSION, 3)
+  assert.equal(FEED_THUMBNAIL_TEMPLATE_VERSION, 3)
+})
+
 test('Pango measurement wraps by width and keeps Bengali grapheme clusters intact', async () => {
   const word = 'যুক্তাক্ষরশ্রদ্ধারাষ্ট্র'.repeat(8)
   const lines = await wrapTextByMeasurement(word, 190, 44)
@@ -69,9 +119,17 @@ test('feed thumbnail is 1280x720 with three exact no-gap regions and top-weighte
   assert.equal(metadata.height, 720)
   const pixels = await sharp(result.data).extract({ left: 480, top: 0, width: 10, height: 720 }).raw().toBuffer()
   assert.ok(pixels.some((value) => value > 150), 'coral divider is present')
+  const tallSpeaker = await sharp({ create: { width: 600, height: 2000, channels: 3, background: '#253752' } })
+    .composite([{ input: await sharp({ create: { width: 600, height: 500, channels: 3, background: '#e6b28e' } }).png().toBuffer(), left: 0, top: 0 }])
+    .png().toBuffer()
+  const topWeighted = await renderPhotoFrame(tallSpeaker, 480, 720, 'north')
+  const topPixel = await sharp(topWeighted).extract({ left: 220, top: 30, width: 40, height: 40 }).stats()
+  assert.ok(topPixel.channels[0].mean > topPixel.channels[2].mean * 1.2, `speaker crop keeps the top face region (${topPixel.channels[0].mean}/${topPixel.channels[2].mean})`)
   const small = await sharp({ create: { width: 180, height: 120, channels: 3, background: '#556677' } }).png().toBuffer()
-  const noUpscale = await renderFeedThumbnail(small, small)
-  assert.equal((await sharp(noUpscale.data).metadata()).width, 1280)
+  const upscaled = await renderFeedThumbnail(small, small)
+  const upscaledPixels = await sharp(upscaled.data).extract({ left: 0, top: 0, width: 480, height: 720 }).removeAlpha().raw().toBuffer()
+  assert.ok(upscaledPixels.length > 0)
+  assert.equal((await sharp(upscaled.data).metadata()).width, 1280)
 })
 
 test('quotes that cannot fit at 44px fail with an actionable message', async () => {

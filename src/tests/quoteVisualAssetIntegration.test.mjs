@@ -38,10 +38,10 @@ test('social fingerprint changes for every rendered quote field and force regene
 })
 
 test('social and thumbnail versions are bumped and R2 keys include the version', () => {
-  assert.equal(SOCIAL_TEMPLATE_VERSION, 2)
-  assert.equal(FEED_THUMBNAIL_TEMPLATE_VERSION, 2)
-  const asset = { quoteId: validId, templateId: 'editorial-photograph', version: 2, id: validId, sourceFingerprint: 'source' }
-  assert.match(makeVisualAssetKey(asset), /editorial-photograph-v2/u)
+  assert.equal(SOCIAL_TEMPLATE_VERSION, 3)
+  assert.equal(FEED_THUMBNAIL_TEMPLATE_VERSION, 3)
+  const asset = { quoteId: validId, templateId: 'editorial-photograph', version: 3, id: validId, sourceFingerprint: 'source' }
+  assert.match(makeVisualAssetKey(asset), /editorial-photograph-v3/u)
   assert.notEqual(makeVisualAssetKey(asset), makeVisualAssetKey({ ...asset, version: 1 }))
 })
 
@@ -58,9 +58,9 @@ const sourceSnapshot = (source = publicSource, version = 1, status = 'ready') =>
   source_verification: source.verification, source_status: source.status,
 })
 
-test('unchanged complete version-1 card stays public while a version-2 replacement is queued', () => {
+test('unchanged complete version-1 card stays public while a version-3 replacement is queued', () => {
   const oldReady = sourceSnapshot(publicSource, 1)
-  const newQueued = sourceSnapshot(publicSource, 2, 'queued')
+  const newQueued = sourceSnapshot(publicSource, 3, 'queued')
   assert.equal(isPublicSocialCard(oldReady, publicSource, SOCIAL_TEMPLATE_VERSION), true)
   assert.equal(isPublicSocialCard(newQueued, publicSource, SOCIAL_TEMPLATE_VERSION), false)
   assert.equal(isPublicSocialCard({ ...oldReady, source_status: null }, publicSource, SOCIAL_TEMPLATE_VERSION), false,
