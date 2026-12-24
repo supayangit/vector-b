@@ -28,14 +28,14 @@ export const getVisualAssets = async (req, res) => {
 export const generateSocialCards = async (req, res) => {
   if (!validateVisualAssetParams(req, res)) return
   try {
-    const data = await requestSocialCardGeneration(req.params.id, req.body?.templateId || 'all')
+    const data = await requestSocialCardGeneration(req.params.id, req.body?.templateId || 'all', { force: req.body?.force === true })
     return res.status(202).json({ success: true, data })
   } catch (error) { return fail(res, error) }
 }
 
 export const generateFeedThumbnail = async (req, res) => {
   if (!validateVisualAssetParams(req, res)) return
-  try { return res.status(202).json({ success: true, data: await requestFeedThumbnailGeneration(req.params.id) }) }
+  try { return res.status(202).json({ success: true, data: await requestFeedThumbnailGeneration(req.params.id, { force: req.body?.force === true }) }) }
   catch (error) { return fail(res, error) }
 }
 

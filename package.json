@@ -12,7 +12,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "worker": "node src/workers/transcodeWorker.js",
-    "worker:images": "node src/workers/quoteImageWorker.js",
+    "worker:images": "node --import ./src/config/fontconfig.js src/workers/quoteImageWorker.js",
     "worker:all": "node scripts/start-workers.js",
     "start:all": "node scripts/start-all.js",
     "db:migrate": "node scripts/migrate.js up",

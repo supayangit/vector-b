@@ -1,4 +1,6 @@
 import { query } from '../config/pg.js'
+import { FEED_THUMBNAIL_TEMPLATE_VERSION, SOCIAL_TEMPLATE_VERSION } from '../services/image/visualAssetVersions.js'
+import { feedThumbnailSourceIsCurrentSql, socialCardSourceIsCurrentSql } from './quoteVisualSourceSql.js'
 
 const QUOTE_SELECT = `
   SELECT
@@ -55,22 +57,32 @@ const QUOTE_SELECT = `
   ) context_image ON TRUE
   LEFT JOIN LATERAL (
     SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
-    FROM images i WHERE i.id = q.card_image_id
+    FROM images i WHERE i.id = q.card_image_id AND EXISTS (
+      SELECT 1 FROM quote_social_cards sc WHERE sc.quote_id=q.id AND sc.image_id=i.id
+        AND sc.template_id <> 'feed-thumbnail' AND sc.status='ready'
+        AND sc.template_version <= ${SOCIAL_TEMPLATE_VERSION} AND ${socialCardSourceIsCurrentSql('sc', 'q', 's')}
+    )
   ) card_image ON TRUE
   LEFT JOIN LATERAL (
-    SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
+      SELECT json_build_object('key', i.r2_key, 'alt', i.alt_text, 'credit', i.credit, 'width', i.width, 'height', i.height) AS image
     FROM images i WHERE i.id = q.feed_thumbnail_image_id AND EXISTS (
       SELECT 1 FROM quote_social_cards sc WHERE sc.quote_id=q.id AND sc.template_id='feed-thumbnail'
-        AND sc.status='ready' AND sc.template_version=1 AND sc.image_id=i.id
-        AND sc.source_context_image_id IS NOT DISTINCT FROM q.context_image_id
+        AND sc.status='ready' AND sc.template_version <= ${FEED_THUMBNAIL_TEMPLATE_VERSION} AND sc.image_id=i.id
+        AND ${feedThumbnailSourceIsCurrentSql('sc', 'q')}
     )
   ) feed_image ON TRUE
   LEFT JOIN LATERAL (
-    SELECT json_agg(json_build_object('id', sc.id, 'templateId', sc.template_id, 'version', sc.template_version,
-      'status', sc.status, 'width', sc.width, 'height', sc.height, 'primary', sc.is_primary,
-      'key', i.r2_key, 'alt', i.alt_text) ORDER BY sc.is_primary DESC, sc.created_at) AS cards
-    FROM quote_social_cards sc JOIN images i ON i.id = sc.image_id
-    WHERE sc.quote_id = q.id AND sc.template_id <> 'feed-thumbnail' AND sc.template_version=1 AND sc.status = 'ready'
+    SELECT json_agg(json_build_object('id', current_card.id, 'templateId', current_card.template_id, 'version', current_card.template_version,
+      'status', current_card.status, 'width', current_card.width, 'height', current_card.height, 'primary', current_card.is_primary,
+      'key', current_card.r2_key, 'alt', current_card.alt_text) ORDER BY current_card.public_primary DESC, current_card.template_id) AS cards
+    FROM (
+      SELECT DISTINCT ON (sc.template_id) sc.id,sc.template_id,sc.template_version,sc.status,sc.width,sc.height,sc.is_primary,
+        i.r2_key, i.alt_text, sc.created_at
+      FROM quote_social_cards sc JOIN images i ON i.id=sc.image_id
+      WHERE sc.quote_id=q.id AND sc.template_id <> 'feed-thumbnail' AND sc.template_version <= ${SOCIAL_TEMPLATE_VERSION}
+        AND sc.status='ready' AND ${socialCardSourceIsCurrentSql('sc', 'q', 's')}
+      ORDER BY sc.template_id,sc.template_version DESC,sc.created_at DESC
+    ) current_card
   ) social_cards ON TRUE
   LEFT JOIN LATERAL (
     SELECT json_build_object('id', v.id, 'slug', v.slug, 'title', v.title, 'status', v.status,

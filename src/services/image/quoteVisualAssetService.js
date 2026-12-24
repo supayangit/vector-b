@@ -4,18 +4,20 @@ import { enqueueImageAsset, getImageQueue } from '../../queues/imageProcessingQu
 import {
   claimVisualAsset, deleteVisualAssetRecord, detachUnreferencedImage, getVisualSource, listVisualAssets, markVisualAsset,
   persistVisualAsset, setPrimaryVisualAsset, setVisualQueueJob, upsertVisualAsset,
-  staleOldVisualTemplateVersions,
 } from '../../repositories/quoteVisualAssetRepository.js'
-import { renderFeedThumbnail, renderSocialCard, SOCIAL_TEMPLATES, SOCIAL_TEMPLATE_VERSION } from './quoteVisualRenderer.js'
+import { renderFeedThumbnail, renderSocialCard, SOCIAL_TEMPLATES } from './quoteVisualRenderer.js'
+import { FEED_THUMBNAIL_TEMPLATE_VERSION, SOCIAL_TEMPLATE_VERSION } from './visualAssetVersions.js'
 import { deleteStorageObject, getStorageObjectBuffer, uploadStorageBuffer } from '../video/storageService.js'
 
-const FEED_TEMPLATE_VERSION = 1
-export const fingerprintVisualSource = (source, version, templateId) => createHash('sha256').update(JSON.stringify(
+export const fingerprintVisualSource = (source, version, templateId, generationId = null) => createHash('sha256').update(JSON.stringify(
   templateId === 'feed-thumbnail'
-    ? ['feed-thumbnail', source.contextImageId, version]
-    : [templateId, source.quote, source.speakerId, source.speakerName, source.role, source.contextImageId, source.speakerPhotoId, version],
+    ? ['feed-thumbnail', source.quote, source.speakerId, source.speakerName, source.role, source.contextImageId,
+      source.speakerPhotoId, source.saidAt, source.saidWhere, source.verification, source.status === 'retracted', version, generationId]
+    : [templateId, source.quote, source.speakerId, source.speakerName, source.role, source.contextImageId, source.speakerPhotoId,
+      source.saidAt, source.saidWhere, source.verification, source.status === 'retracted', version, generationId],
 )).digest('hex')
 const imageUrl = (key) => key && CDN_BASE_URL ? `${CDN_BASE_URL.replace(/\/+$/, '')}/${key}` : null
+export const makeVisualAssetKey = (asset) => `news/generated/${asset.quoteId}/${asset.templateId}-v${asset.version}-${asset.id}-${asset.sourceFingerprint}.webp`
 
 const enqueueIfMissing = async (asset) => {
   if (asset.queueJobId) {
@@ -34,17 +36,11 @@ const enqueueIfMissing = async (asset) => {
 export const listPostVisualAssets = async (quoteId) => {
   const source = await getVisualSource(quoteId)
   if (!source) return null
-  let assets = await listVisualAssets(quoteId)
-  const templateVersions = { ...Object.fromEntries(SOCIAL_TEMPLATES.map((id) => [id, SOCIAL_TEMPLATE_VERSION])), 'feed-thumbnail': FEED_TEMPLATE_VERSION }
-  const outdated = [...new Set(assets.filter((asset) => templateVersions[asset.templateId] && asset.version !== templateVersions[asset.templateId]).map((asset) => asset.templateId))]
-  if (outdated.length) {
-    for (const templateId of outdated) await staleOldVisualTemplateVersions(quoteId, templateId, templateVersions[templateId])
-    assets = await listVisualAssets(quoteId)
-  }
+  const assets = await listVisualAssets(quoteId)
   return assets.map(({ key, ...asset }) => ({ ...asset, url: imageUrl(key) }))
 }
 
-const schedule = async (quoteId, templateId) => {
+const schedule = async (quoteId, templateId, { force = false } = {}) => {
   const source = await getVisualSource(quoteId)
   if (!source) { const error = new Error('Post not found'); error.statusCode = 404; throw error }
   if (templateId === 'feed-thumbnail' && !source.contextImageId) {
@@ -53,10 +49,10 @@ const schedule = async (quoteId, templateId) => {
   if (templateId !== 'feed-thumbnail' && !String(source.quote || '').trim()) {
     const error = new Error('Save the original quotation before generating social cards'); error.statusCode = 400; throw error
   }
-  const version = templateId === 'feed-thumbnail' ? FEED_TEMPLATE_VERSION : SOCIAL_TEMPLATE_VERSION
-  await staleOldVisualTemplateVersions(quoteId, templateId, version)
+  const version = templateId === 'feed-thumbnail' ? FEED_THUMBNAIL_TEMPLATE_VERSION : SOCIAL_TEMPLATE_VERSION
+  const generationId = force ? randomUUID() : null
   const asset = await upsertVisualAsset({ id: randomUUID(), quoteId, templateId, templateVersion: version,
-    sourceFingerprint: fingerprintVisualSource(source, version, templateId), source })
+    sourceFingerprint: fingerprintVisualSource(source, version, templateId, generationId), source })
   if (asset.status === 'ready' && asset.version === version) return asset
   try {
     await enqueueIfMissing(asset)
@@ -67,15 +63,15 @@ const schedule = async (quoteId, templateId) => {
   return { ...asset, status: 'queued' }
 }
 
-export const requestSocialCardGeneration = async (quoteId, templateId = 'all') => {
+export const requestSocialCardGeneration = async (quoteId, templateId = 'all', options = {}) => {
   const templates = templateId === 'all' ? SOCIAL_TEMPLATES : [templateId]
   if (templates.some((item) => !SOCIAL_TEMPLATES.includes(item))) {
     const error = new Error('Unknown social-card template'); error.statusCode = 400; throw error
   }
-  return Promise.all(templates.map((item) => schedule(quoteId, item)))
+  return Promise.all(templates.map((item) => schedule(quoteId, item, options)))
 }
 
-export const requestFeedThumbnailGeneration = async (quoteId) => schedule(quoteId, 'feed-thumbnail')
+export const requestFeedThumbnailGeneration = async (quoteId, options = {}) => schedule(quoteId, 'feed-thumbnail', options)
 
 export const selectPrimarySocialCard = (quoteId, assetId) => setPrimaryVisualAsset(quoteId, assetId)
 
@@ -125,14 +121,15 @@ export const processVisualAssetJob = async (job) => {
     if (source.contextKey) contextBuffer = await getStorageObjectBuffer(source.contextKey)
     await job.updateProgress({ stage: 'source_loaded', percent: 35 })
     await setProgress(asset.id, 35)
-    if (asset.templateId !== 'feed-thumbnail' && source.speakerKey) speakerBuffer = await getStorageObjectBuffer(source.speakerKey)
+    if (source.speakerKey) speakerBuffer = await getStorageObjectBuffer(source.speakerKey)
     const result = asset.templateId === 'feed-thumbnail'
-      ? await renderFeedThumbnail(contextBuffer)
+      ? await renderFeedThumbnail(contextBuffer, speakerBuffer)
       : await renderSocialCard({ templateId: asset.templateId, contextBuffer, speakerBuffer,
-        quote: source.quote, speakerName: source.speakerName, role: source.role })
+        quote: source.quote, speakerName: source.speakerName, role: source.role,
+        verification: source.verification, status: source.status, saidAt: source.saidAt, saidWhere: source.saidWhere })
     await job.updateProgress({ stage: 'rendered', percent: 75 })
     await setProgress(asset.id, 75)
-    const key = `news/generated/${asset.quoteId}/${asset.id}-${asset.sourceFingerprint}.webp`
+    const key = makeVisualAssetKey(asset)
     uploadedKey = key
     await uploadStorageBuffer(key, result.data, result.mimeType)
     await job.updateProgress({ stage: 'uploaded', percent: 92 })

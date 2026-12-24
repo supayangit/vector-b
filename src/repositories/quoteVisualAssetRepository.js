@@ -1,4 +1,5 @@
 import { query as pgQuery, withTransaction } from '../config/pg.js'
+import { feedThumbnailSourceMatches, socialCardSourceMatches } from '../services/image/visualAssetSource.js'
 
 const q = (executor, text, values = []) => (executor || { query: pgQuery }).query(text, values)
 const one = (result) => result.rows[0] || null
@@ -6,6 +7,7 @@ const one = (result) => result.rows[0] || null
 export const getVisualSource = async (quoteId, executor) => one(await q(executor, `
   SELECT q.id AS "quoteId",q.quote_original AS quote,q.speaker_id AS "speakerId",q.speaker_role AS role,
     s.name AS "speakerName",q.context_image_id AS "contextImageId",q.speaker_photo_id AS "speakerPhotoId",
+    q.said_at AS "saidAt",q.said_where AS "saidWhere",q.verification,q.status,
     ci.r2_key AS "contextKey",ci.mime_type AS "contextMime",ci.credit AS "contextCredit",ci.license AS "contextLicense",
     si.r2_key AS "speakerKey",si.mime_type AS "speakerMime",si.credit AS "speakerCredit",si.license AS "speakerLicense"
   FROM quotes q LEFT JOIN speakers s ON s.id=q.speaker_id LEFT JOIN images ci ON ci.id=q.context_image_id
@@ -13,8 +15,9 @@ export const getVisualSource = async (quoteId, executor) => one(await q(executor
 
 export const upsertVisualAsset = async ({ id, quoteId, templateId, templateVersion, sourceFingerprint, source }) => one(await q(null, `
   INSERT INTO quote_social_cards(id,quote_id,template_id,template_version,status,source_fingerprint,
-    source_quote,source_speaker_id,source_speaker_name,source_speaker_role,source_context_image_id,source_speaker_photo_id,error,is_primary)
-  VALUES($1::uuid,$2::uuid,$3,$4,'queued',$5,$6,$7::uuid,$8,$9,$10::uuid,$11::uuid,NULL,false)
+    source_quote,source_speaker_id,source_speaker_name,source_speaker_role,source_context_image_id,source_speaker_photo_id,
+    source_said_at,source_said_where,source_verification,source_status,error,is_primary)
+  VALUES($1::uuid,$2::uuid,$3,$4,'queued',$5,$6,$7::uuid,$8,$9,$10::uuid,$11::uuid,$12,$13,$14,$15,NULL,false)
   ON CONFLICT(quote_id,template_id,source_fingerprint) DO UPDATE SET
     status=CASE WHEN quote_social_cards.status='ready' AND quote_social_cards.template_version=EXCLUDED.template_version
       THEN 'ready' ELSE 'queued' END,
@@ -22,11 +25,13 @@ export const upsertVisualAsset = async ({ id, quoteId, templateId, templateVersi
       THEN quote_social_cards.queue_job_id ELSE NULL END,
     template_version=EXCLUDED.template_version,source_quote=EXCLUDED.source_quote,source_speaker_id=EXCLUDED.source_speaker_id,source_speaker_name=EXCLUDED.source_speaker_name,
     source_speaker_role=EXCLUDED.source_speaker_role,source_context_image_id=EXCLUDED.source_context_image_id,
-    source_speaker_photo_id=EXCLUDED.source_speaker_photo_id,error=NULL,updated_at=now()
+    source_speaker_photo_id=EXCLUDED.source_speaker_photo_id,source_said_at=EXCLUDED.source_said_at,
+    source_said_where=EXCLUDED.source_said_where,source_verification=EXCLUDED.source_verification,source_status=EXCLUDED.source_status,
+    error=NULL,updated_at=now()
   RETURNING id,quote_id AS "quoteId",template_id AS "templateId",template_version AS version,status,
     source_fingerprint AS "sourceFingerprint",queue_job_id AS "queueJobId",image_id AS "imageId",is_primary AS "primary",width,height,error,created_at AS "createdAt",updated_at AS "updatedAt"`,
   [id, quoteId, templateId, templateVersion, sourceFingerprint, source.quote, source.speakerId, source.speakerName,
-    source.role, source.contextImageId, source.speakerPhotoId]))
+    source.role, source.contextImageId, source.speakerPhotoId, source.saidAt, source.saidWhere, source.verification, source.status]))
 
 export const listVisualAssets = async (quoteId) => (await q(null, `
   SELECT sc.id,sc.template_id AS "templateId",sc.template_version AS version,sc.status,sc.progress,sc.width,sc.height,
@@ -64,14 +69,13 @@ export const persistVisualAsset = async ({ assetId, image, key, alt, credit = ''
   const asset = assetResult.rows[0]
   if (!asset || !quoteLock) throw new Error('Visual asset record no longer exists')
   const current = one(await q(client, `SELECT q.quote_original AS quote,q.speaker_id AS "speakerId",s.name AS "speakerName",
-    q.speaker_role AS role,q.context_image_id AS "contextImageId",q.speaker_photo_id AS "speakerPhotoId"
+    q.speaker_role AS role,q.context_image_id AS "contextImageId",q.speaker_photo_id AS "speakerPhotoId",
+    q.said_at AS "saidAt",q.said_where AS "saidWhere",q.verification,q.status
     FROM quotes q LEFT JOIN speakers s ON s.id=q.speaker_id WHERE q.id=$1::uuid FOR UPDATE OF q`, [asset.quote_id]))
-  const sourceChanged = asset.template_id === 'feed-thumbnail'
-    ? current?.contextImageId !== asset.source_context_image_id
-    : !current || current.quote !== asset.source_quote || current.speakerId !== asset.source_speaker_id
-      || current.speakerName !== asset.source_speaker_name || current.role !== asset.source_speaker_role
-      || current.contextImageId !== asset.source_context_image_id || current.speakerPhotoId !== asset.source_speaker_photo_id
-  if (!current || sourceChanged
+  const sourceMatches = asset.template_id === 'feed-thumbnail'
+    ? feedThumbnailSourceMatches(asset, current || {})
+    : socialCardSourceMatches(asset, current || {})
+  if (!current || !sourceMatches
     || asset.status !== 'processing') {
     await q(client, "UPDATE quote_social_cards SET status='stale',is_primary=false,updated_at=now() WHERE id=$1::uuid", [assetId])
     return { stale: true }
@@ -79,8 +83,16 @@ export const persistVisualAsset = async ({ assetId, image, key, alt, credit = ''
   const imageIdResult = await q(client, `INSERT INTO images(r2_key,mime_type,width,height,alt_text,credit,license)
     VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [key, image.mimeType, image.width, image.height, alt, credit || '', license || null])
   const imageId = imageIdResult.rows[0].id
-  const shouldBePrimary = asset.template_id !== 'feed-thumbnail' && (asset.is_primary || asset.template_id === 'editorial-photograph'
-    && !(await q(client, "SELECT 1 FROM quote_social_cards WHERE quote_id=$1::uuid AND is_primary=true AND status='ready' LIMIT 1", [asset.quote_id])).rows.length)
+  const priorTemplatePrimary = asset.template_id !== 'feed-thumbnail' && (await q(client,
+    "SELECT 1 FROM quote_social_cards WHERE quote_id=$1::uuid AND template_id=$2 AND is_primary=true AND status='ready' AND id<>$3::uuid LIMIT 1",
+    [asset.quote_id, asset.template_id, assetId])).rows.length > 0
+  const anyOtherReadyPrimary = asset.template_id !== 'feed-thumbnail' && (await q(client,
+    "SELECT 1 FROM quote_social_cards WHERE quote_id=$1::uuid AND template_id<>'feed-thumbnail' AND is_primary=true AND status='ready' AND id<>$2::uuid LIMIT 1",
+    [asset.quote_id, assetId])).rows.length > 0
+  const shouldBePrimary = asset.template_id !== 'feed-thumbnail' && (asset.is_primary || priorTemplatePrimary
+    || (asset.template_id === 'editorial-photograph' && !anyOtherReadyPrimary))
+  await q(client, `UPDATE quote_social_cards SET status='stale',is_primary=false,updated_at=now()
+    WHERE quote_id=$1::uuid AND template_id=$2 AND id<>$3::uuid AND status='ready'`, [asset.quote_id, asset.template_id, assetId])
   if (shouldBePrimary) await q(client, "UPDATE quote_social_cards SET is_primary=false,updated_at=now() WHERE quote_id=$1::uuid AND template_id <> 'feed-thumbnail'", [asset.quote_id])
   await q(client, `UPDATE quote_social_cards SET image_id=$2::uuid,width=$3,height=$4,status='ready',progress=100,error=NULL,is_primary=$5,updated_at=now()
     WHERE id=$1::uuid`, [assetId, imageId, image.width, image.height, shouldBePrimary])
