@@ -42,16 +42,16 @@ const makeOverlay = ({ templateId, quote, speakerName, role }) => {
   const cardPanelTop = Math.max(310, 1320 - quoteHeight - 210)
   const panelFill = templateId === 'signature-design' ? '#fffaf3' : '#111318'
   const panelText = templateId === 'signature-design' ? '#17191e' : '#ffffff'
-  const quoteSvg = lines.map((line, index) => `<text x="90" y="${cardPanelTop + 120 + index * lineHeight}" font-family="Georgia, 'Times New Roman', serif" font-size="${fontSize}" fill="${panelText}">${escapeXml(line)}</text>`).join('')
+  const quoteSvg = lines.map((line, index) => `<text x="90" y="${cardPanelTop + 120 + index * lineHeight}" font-family="Georgia, 'Times New Roman', 'Noto Serif Bengali', serif" font-size="${fontSize}" fill="${panelText}">${escapeXml(line)}</text>`).join('')
   const nameY = cardPanelTop + 145 + quoteHeight
-  const designation = role ? `<text x="90" y="${nameY + 36}" font-family="Arial, sans-serif" font-size="22" fill="${panelText}" opacity=".78">${escapeXml(role)}</text>` : ''
+  const designation = role ? `<text x="90" y="${nameY + 36}" font-family="Arial, 'Noto Sans Bengali', sans-serif" font-size="22" fill="${panelText}" opacity=".78">${escapeXml(role)}</text>` : ''
   const logoColor = templateId === 'signature-design' ? '#da514e' : '#ff716e'
   const logo = `<text x="90" y="94" font-family="Georgia, 'Times New Roman', serif" font-size="44" font-weight="700" fill="#ffffff"><tspan fill="${logoColor}">V</tspan>ectorNow<tspan fill="${logoColor}">.</tspan></text>`
   const backdrop = templateId === 'signature-design'
     ? `<rect width="1080" height="1350" fill="#202638"/><circle cx="980" cy="180" r="340" fill="#36425d"/><path d="M0 1060 Q450 760 1080 1000 V1350 H0Z" fill="#da514e"/>`
     : `<rect width="1080" height="1350" fill="url(#shade)"/>`
   const portraitFrame = templateId === 'layered-portrait' ? '<rect x="838" y="84" width="176" height="216" rx="18" fill="#fff" opacity=".95"/>' : ''
-  const svg = `<svg width="1080" height="1350" viewBox="0 0 1080 1350" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#10131a" stop-opacity=".25"/><stop offset="1" stop-color="#10131a" stop-opacity=".9"/></linearGradient></defs>${backdrop}${logo}<rect x="56" y="${cardPanelTop}" width="968" height="${quoteHeight + 210}" rx="24" fill="${panelFill}" opacity=".94"/><rect x="56" y="${cardPanelTop}" width="8" height="${quoteHeight + 210}" rx="4" fill="#da514e"/>${portraitFrame}${quoteSvg}<text x="90" y="${nameY}" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="${panelText}">${escapeXml(speakerName || 'Speaker')}</text>${designation}</svg>`
+  const svg = `<svg width="1080" height="1350" viewBox="0 0 1080 1350" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#10131a" stop-opacity=".25"/><stop offset="1" stop-color="#10131a" stop-opacity=".9"/></linearGradient></defs>${backdrop}${logo}<rect x="56" y="${cardPanelTop}" width="968" height="${quoteHeight + 210}" rx="24" fill="${panelFill}" opacity=".94"/><rect x="56" y="${cardPanelTop}" width="8" height="${quoteHeight + 210}" rx="4" fill="#da514e"/>${portraitFrame}${quoteSvg}<text x="90" y="${nameY}" font-family="Arial, 'Noto Sans Bengali', sans-serif" font-size="27" font-weight="700" fill="${panelText}">${escapeXml(speakerName || 'Speaker')}</text>${designation}</svg>`
   return Buffer.from(svg)
 }
 
