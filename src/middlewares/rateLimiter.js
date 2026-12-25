@@ -1,4 +1,92 @@
 import rateLimit from "express-rate-limit";
+import { createHash } from 'node:crypto'
+import { createRedis } from '../config/redis.js'
+import { createQuoteGuestId, issueQuoteGuestCookie, readQuoteGuestId } from '../utils/quoteGuestIdentity.js'
+
+let interactionRedis
+const getInteractionRedis = () => {
+  if (!interactionRedis) interactionRedis = createRedis({ maxRetriesPerRequest: 1, connectTimeout: 1000, commandTimeout: 1500 })
+  return interactionRedis
+}
+
+const positiveLimit = (name, fallback) => {
+  const value = Number.parseInt(process.env[name], 10)
+  return Number.isInteger(value) && value > 0 ? value : fallback
+}
+
+const minute = 60_000
+export const QUOTE_INTERACTION_LIMITS = Object.freeze({
+  like: Object.freeze({ windowMs: minute, identity: positiveLimit('QUOTE_LIKE_IDENTITY_LIMIT', 60), ip: positiveLimit('QUOTE_LIKE_IP_LIMIT', 180), failClosed: true }),
+  read: Object.freeze({ windowMs: minute, identity: positiveLimit('QUOTE_READ_IDENTITY_LIMIT', 60), ip: positiveLimit('QUOTE_READ_IP_LIMIT', 180), failClosed: false }),
+  share: Object.freeze({ windowMs: minute, identity: positiveLimit('QUOTE_SHARE_IDENTITY_LIMIT', 60), ip: positiveLimit('QUOTE_SHARE_IP_LIMIT', 180), failClosed: false }),
+})
+
+// Runs after optionalAuth and establishes a validated identity for both layers.
+// Anonymous IDs are only accepted from the signed, HttpOnly guest cookie.
+export const prepareQuoteInteractionIdentity = (req, res, next) => {
+  if (req.user?.id) {
+    req.quoteRateIdentity = { type: 'user', value: String(req.user.id) }
+    return next()
+  }
+  let anonymousId = readQuoteGuestId(req)
+  if (!anonymousId) {
+    anonymousId = createQuoteGuestId()
+    try {
+      issueQuoteGuestCookie(res, anonymousId)
+    } catch {
+      return res.status(503).json({ success: false, message: 'Interaction service is temporarily unavailable' })
+    }
+  }
+  req.quoteGuestId = anonymousId
+  req.quoteRateIdentity = { type: 'guest', value: anonymousId }
+  return next()
+}
+
+const hashKeyPart = (value) => createHash('sha256').update(String(value)).digest('hex')
+const incrementScript = `
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('PTTL', KEYS[1])
+if count == 1 or ttl < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return {count, ttl}
+`
+
+export const createQuoteInteractionLimiter = ({ action, limits = QUOTE_INTERACTION_LIMITS[action], redis = getInteractionRedis, logger = console } = {}) => {
+  if (!limits) throw new Error(`Unknown quote interaction limiter: ${action}`)
+  return async (req, res, next) => {
+    const identity = req.quoteRateIdentity
+    if (!identity?.value || !req.ip) return res.status(503).json({ success: false, message: 'Interaction service is temporarily unavailable' })
+    const counters = [
+      { layer: 'identity', type: identity.type, value: identity.value, max: limits.identity },
+      { layer: 'ip', type: 'ip', value: req.ip, max: limits.ip },
+    ]
+    try {
+      const client = typeof redis === 'function' ? redis() : redis
+      for (const counter of counters) {
+        const key = `vector:rate:v1:quote:${action}:${counter.layer}:${counter.type}:${hashKeyPart(counter.value)}`
+        const [count, ttl] = await client.eval(incrementScript, 1, key, limits.windowMs)
+        if (Number(count) > counter.max) {
+          res.set('Retry-After', String(Math.max(1, Math.ceil(Number(ttl) / 1000))))
+          return res.status(429).json({ success: false, message: `Too many quote ${action} requests, please slow down.` })
+        }
+      }
+      return next()
+    } catch (error) {
+      if (limits.failClosed) {
+        logger.error?.(`[rate-limit] Redis unavailable action=${action}; request rejected`)
+        return res.status(503).json({ success: false, message: 'Interaction service is temporarily unavailable' })
+      }
+      logger.warn?.(`[rate-limit] Redis unavailable action=${action}; request allowed`)
+      return next()
+    }
+  }
+}
+
+export const quoteLikeLimiter = createQuoteInteractionLimiter({ action: 'like' })
+export const quoteReadLimiter = createQuoteInteractionLimiter({ action: 'read' })
+export const quoteShareLimiter = createQuoteInteractionLimiter({ action: 'share' })
 
 // All admin API routes live under this prefix (routes/index.js mounts
 // adminRoutes at '/admin' inside the '/api' router). Used both to give admin
@@ -22,6 +110,11 @@ export const isPlaybackRateLimitPath = (req) => {
   return PLAYBACK_API_PREFIXES.some((prefix) => url.startsWith(prefix));
 };
 
+export const isQuoteInteractionRateLimitPath = (req) => {
+  const url = (req.originalUrl || req.url || '').split('?')[0]
+  return /^\/api\/quotes\/[^/]+\/(?:like|read|share)$/.test(url)
+}
+
 // Strict limiter for auth/login routes — brute-force protection
 export const authLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
@@ -43,7 +136,7 @@ export const apiLimiter = rateLimit({
   message: { success: false, message: "Too many requests, please slow down." },
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.originalUrl.startsWith(ADMIN_API_PREFIX) || isPlaybackRateLimitPath(req),
+  skip: (req) => req.originalUrl.startsWith(ADMIN_API_PREFIX) || isPlaybackRateLimitPath(req) || isQuoteInteractionRateLimitPath(req),
 });
 
 // Dedicated limiter for high-frequency playback endpoints
@@ -60,35 +153,6 @@ export const playbackLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-
-// Public quote likes allow anonymous mutations, so give them an explicit
-// per-IP budget in addition to the general API limiter.
-export const quoteLikeLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  message: { success: false, message: 'Too many quote-like requests, please slow down.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-// Public article reads normally send one mutation per successful page load.
-export const quoteReadLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  message: { success: false, message: 'Too many quote read requests, please slow down.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-// Article share actions are explicit user interactions and use their own
-// bounded budget rather than relying only on the general API limiter.
-export const quoteShareLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  message: { success: false, message: 'Too many quote share requests, please slow down.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-})
 
 // Authenticated news-report submissions have a dedicated budget so repeated
 // report attempts cannot consume the general API allowance.

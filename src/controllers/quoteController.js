@@ -1,4 +1,4 @@
-import { getLeadQuote, getQuoteDetail, getQuoteDetailById, getQuoteFeed } from '../services/quoteService.js'
+import { getLeadQuote, getQuoteDetail, getQuoteDetailById, getQuoteFeed, getRelatedQuotePosts } from '../services/quoteService.js'
 import { getQuoteInteraction, getQuoteLibrary, setQuoteLike, setQuoteSave } from '../services/quoteInteractionService.js'
 import { createQuoteGuestId, issueQuoteGuestCookie, readQuoteGuestId } from '../utils/quoteGuestIdentity.js'
 import { recordQuoteRead } from '../services/quoteReadService.js'
@@ -74,6 +74,16 @@ export const getQuoteById = async (req, res) => {
   }
 }
 
+export const getRelatedQuotes = async (req, res) => {
+  if (!UUID_PATTERN.test(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid quote ID' })
+  try {
+    const data = await getRelatedQuotePosts(req.params.id)
+    return res.status(200).json({ success: true, data })
+  } catch {
+    return res.status(500).json({ success: false, message: 'Server error while fetching related quotes' })
+  }
+}
+
 const interactionError = (res, error, fallback) => res.status(error?.statusCode || 500)
   .json({ success: false, message: error?.message || fallback })
 
@@ -122,10 +132,8 @@ export const getQuoteInteractions = async (req, res) => {
 export const setQuoteLikeState = async (req, res) => {
   try {
     const userId = req.user?.id ? String(req.user.id) : null
-    let anonymousId = readQuoteGuestId(req)
-    if (!userId && !anonymousId) anonymousId = createQuoteGuestId()
+    const anonymousId = req.quoteGuestId || readQuoteGuestId(req)
     const data = await setQuoteLike({ quoteId: req.params.id, userId, anonymousId, liked: req.body?.liked })
-    if (!userId && !readQuoteGuestId(req)) issueQuoteGuestCookie(res, anonymousId)
     return res.json({ success: true, data })
   } catch (error) { return interactionError(res, error, 'Could not update quote like') }
 }

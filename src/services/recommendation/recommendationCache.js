@@ -50,6 +50,10 @@ export const FEED_SURFACES = Object.freeze({
 	HOME: 'home',
 	WATCH_NEXT: 'watch-next',
 	CATEGORIES: 'categories',
+	// News uses the same bounded Redis helpers but stores quote IDs in a
+	// separate surface, so its payloads can never be interpreted as videos.
+	NEWS: 'news',
+	NEWS_CATEGORIES: 'news-categories',
 })
 
 // ---- Hybrid Velocity Category Rail (guest surface) --------------------------

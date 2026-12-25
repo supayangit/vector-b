@@ -194,3 +194,13 @@ export const getPublicQuotesByIds = async (ids) => {
   const result = await query(`${QUOTE_SELECT} WHERE q.id=ANY($1::uuid[]) AND q.status='published'`, [ids])
   return result.rows
 }
+
+// Recommendation hydration rechecks both publication and fake-verification
+// eligibility so a stale Redis snapshot can never surface an ineligible post.
+export const getPublicRecommendedQuotesByIds = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) return []
+  const result = await query(`${QUOTE_SELECT}
+    WHERE q.id=ANY($1::uuid[]) AND q.status='published'
+      AND COALESCE(lower(btrim(q.verification)), '') <> 'fake'`, [ids])
+  return result.rows
+}

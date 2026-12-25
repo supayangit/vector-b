@@ -38,11 +38,12 @@ export const getQuoteInteraction = async ({ quoteId, userId = null, anonymousId 
 export const setQuoteLike = async ({ quoteId, userId = null, anonymousId = null, liked }) => {
   const id = validQuoteId(quoteId)
   if (typeof liked !== 'boolean') throw invalid('liked must be a boolean')
+  if (!liked) throw invalid('Unlike requests are not supported; likes are permanent')
   if (!userId && !anonymousId) throw invalid('Anonymous identity is required', 503)
   return withTransaction(async (client) => {
     if (!(await lockAvailableQuote(id, client))) throw invalid('Published quote not found', 404)
     if (userId && anonymousId) await mergeAnonymousQuoteLikes(anonymousId, userId, client)
-    await writeQuoteLikeState({ quoteId: id, userId, anonymousId, liked }, client)
+    await writeQuoteLikeState({ quoteId: id, userId, anonymousId }, client)
     const state = await getQuoteInteractionState({ quoteId: id, userId, anonymousId }, client)
     return { quoteId: id, isLiked: Boolean(state.isLiked), likeCount: Number(state.likeCount), isSaved: Boolean(state.isSaved) }
   })

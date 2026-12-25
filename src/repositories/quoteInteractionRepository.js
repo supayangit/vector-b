@@ -32,20 +32,14 @@ export const getQuoteInteractionState = async ({ quoteId, userId = null, anonymo
   return rows[0]
 }
 
-export const writeQuoteLikeState = async ({ quoteId, userId = null, anonymousId = null, liked }, executor) => {
+export const writeQuoteLikeState = async ({ quoteId, userId = null, anonymousId = null }, executor) => {
   const id = userId ? userId : anonymousId
-  if (liked) {
-    if (userId) {
-      await db(executor).query(`INSERT INTO quote_likes(id,quote_id,user_id) VALUES(gen_random_uuid(),$1::uuid,$2)
-        ON CONFLICT (quote_id,user_id) WHERE user_id IS NOT NULL DO NOTHING`, [quoteId, id])
-    } else {
-      await db(executor).query(`INSERT INTO quote_likes(id,quote_id,anonymous_id) VALUES(gen_random_uuid(),$1::uuid,$2::uuid)
-        ON CONFLICT (quote_id,anonymous_id) WHERE anonymous_id IS NOT NULL DO NOTHING`, [quoteId, id])
-    }
-  } else if (userId) {
-    await db(executor).query('DELETE FROM quote_likes WHERE quote_id=$1::uuid AND user_id=$2', [quoteId, id])
+  if (userId) {
+    await db(executor).query(`INSERT INTO quote_likes(id,quote_id,user_id) VALUES(gen_random_uuid(),$1::uuid,$2)
+      ON CONFLICT (quote_id,user_id) WHERE user_id IS NOT NULL DO NOTHING`, [quoteId, id])
   } else {
-    await db(executor).query('DELETE FROM quote_likes WHERE quote_id=$1::uuid AND anonymous_id=$2::uuid', [quoteId, id])
+    await db(executor).query(`INSERT INTO quote_likes(id,quote_id,anonymous_id) VALUES(gen_random_uuid(),$1::uuid,$2::uuid)
+      ON CONFLICT (quote_id,anonymous_id) WHERE anonymous_id IS NOT NULL DO NOTHING`, [quoteId, id])
   }
 }
 
