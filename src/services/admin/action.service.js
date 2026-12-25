@@ -1,4 +1,5 @@
 import { getReportById, listAdminReports as listPgReports, updateReportReview, deleteReport } from '../../repositories/reportRepository.js'
+import { deleteNewsReport, getNewsReportById, listAdminAllReports, listAdminNewsReports, updateNewsReportReview } from '../../repositories/newsReportRepository.js'
 import { getPaginationMetadata, getPaginationParams } from '../../utils/pagination.js'
 import { isValidId } from '../../utils/id.js'
 
@@ -17,28 +18,47 @@ const asReportResponseShape = (report) => {
   return { ...rest, videoId: video || report.videoId, userId: user || report.userId, reviewedBy: reviewer || report.reviewedBy }
 }
 
-export const listAdminReports = async ({ filter, page = 1, limit = 20 } = {}) => {
+export const listAdminReports = async ({ filter, page = 1, limit = 20, contentType = 'video' } = {}) => {
   const { page: safePage, limit: safeLimit } = getPaginationParams({ page, limit })
   const query = normalizeFilter(filter)
-  const result = await listPgReports({ ...query, page: safePage, limit: safeLimit })
-  return { reports: result.reports.map(asReportResponseShape), filter: filter || 'active', pagination: getPaginationMetadata(safePage, safeLimit, result.total) }
+  const type = String(contentType || 'video').trim().toLowerCase()
+  if (!['video', 'news', 'all'].includes(type)) throw new Error('InvalidReportContentType')
+  const result = type === 'news'
+    ? await listAdminNewsReports({ ...query, page: safePage, limit: safeLimit })
+    : type === 'all'
+      ? await listAdminAllReports({ ...query, page: safePage, limit: safeLimit })
+      : await listPgReports({ ...query, page: safePage, limit: safeLimit })
+  if (type === 'all') return { reports: result.reports, filter: filter || 'active', contentType: type, pagination: getPaginationMetadata(safePage, safeLimit, result.total) }
+  const reports = type === 'news'
+    ? result.reports.map((report) => ({ ...asReportResponseShape(report), contentType: 'news', quoteId: report.quote || report.quoteId }))
+    : result.reports.map(asReportResponseShape)
+  return { reports, filter: filter || 'active', contentType: type, pagination: getPaginationMetadata(safePage, safeLimit, result.total) }
 }
 
-export const updateAdminReport = async ({ reportId, status, adminNote = '', reviewedBy }) => {
+export const updateAdminReport = async ({ reportId, status, adminNote = '', reviewedBy, contentType = 'video' }) => {
   if (!isValidId(reportId)) throw new Error('InvalidReportId')
   if (!['reviewed', 'dismissed'].includes(status)) throw new Error('InvalidReportStatus')
   if (!reviewedBy || !isValidId(reviewedBy)) throw new Error('InvalidReviewerId')
-  const report = await updateReportReview({ reportId, status, adminNote: String(adminNote || '').trim(), reviewedBy })
+  const type = String(contentType || 'video').trim().toLowerCase()
+  if (!['video', 'news'].includes(type)) throw new Error('InvalidReportContentType')
+  const report = type === 'news'
+    ? await updateNewsReportReview({ reportId, status, adminNote: String(adminNote || '').trim(), reviewedBy })
+    : await updateReportReview({ reportId, status, adminNote: String(adminNote || '').trim(), reviewedBy })
   if (!report) throw new Error('ReportNotFound')
-  return asReportResponseShape(report)
+  return type === 'news'
+    ? { ...asReportResponseShape(report), contentType: 'news', quoteId: report.quote || report.quoteId }
+    : asReportResponseShape(report)
 }
 
-export const deleteAdminReport = async (reportId) => {
+export const deleteAdminReport = async (reportId, contentType = 'video') => {
   if (!isValidId(reportId)) throw new Error('InvalidReportId')
-  const report = await getReportById(reportId)
+  const type = String(contentType || 'video').trim().toLowerCase()
+  if (!['video', 'news'].includes(type)) throw new Error('InvalidReportContentType')
+  const report = type === 'news' ? await getNewsReportById(reportId) : await getReportById(reportId)
   if (!report) throw new Error('ReportNotFound')
   if (!['reviewed', 'dismissed'].includes(report.status)) throw new Error('PendingReportCannotBeDeleted')
-  await deleteReport(reportId)
+  if (type === 'news') await deleteNewsReport(reportId)
+  else await deleteReport(reportId)
   return { id: reportId }
 }
 

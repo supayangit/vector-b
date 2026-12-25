@@ -90,6 +90,16 @@ export const quoteShareLimiter = rateLimit({
   legacyHeaders: false,
 })
 
+// Authenticated news-report submissions have a dedicated budget so repeated
+// report attempts cannot consume the general API allowance.
+export const newsReportLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { success: false, message: 'Too many report submissions. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
 // Dedicated limiter for admin API routes (/api/admin/*) — sits behind the
 // verifyAdmin role gate. Admin dashboards legitimately burst well past
 // public traffic (multi-widget polling, bulk list/table actions), so the

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closePool, getPool } from '../config/pg.js'
+import { randomUUID } from 'node:crypto'
 import { generateId } from '../utils/id.js'
 import { assertMigrationChecksums, sha256 } from '../../scripts/migration-checksum.js'
 
@@ -12,7 +13,7 @@ const expectedTables = [
   'category_tags', 'video_categories', 'video_tags', 'comments', 'comment_likes',
   'interactions', 'saves', 'reports', 'watch_history', 'telemetry',
   'site_appearance_settings', 'subscriptions', 'webhook_events', 'admin_activities',
-  'speakers', 'images', 'speaker_photos', 'quotes', 'quote_tags', 'corrections',
+  'speakers', 'images', 'speaker_photos', 'quotes', 'quote_tags', 'corrections', 'news_reports',
 ]
 const expectedIndexes = [
   'user_billing_stripe_customer_uidx', 'user_billing_tier_idx',
@@ -21,6 +22,7 @@ const expectedIndexes = [
   'telemetry_last_activity_at_idx', 'subscriptions_stripe_customer_id_idx',
   'videos_title_trgm_idx', 'videos_description_trgm_idx', 'categories_name_trgm_idx', 'tags_name_trgm_idx',
   'quotes_one_published_lead_uidx', 'videos_quote_id_uidx', 'speaker_photos_one_default_uidx',
+  'news_reports_status_created_id_idx', 'news_reports_quote_id_idx',
 ]
 const expectedDeleteRules = [
   ['comments', 'video_id', 'CASCADE'], ['comments', 'user_id', 'CASCADE'],
@@ -34,6 +36,7 @@ const expectedDeleteRules = [
   ['speaker_photos', 'speaker_id', 'NO ACTION'], ['speaker_photos', 'image_id', 'NO ACTION'],
   ['quote_tags', 'quote_id', 'CASCADE'], ['quote_tags', 'tag_id', 'CASCADE'],
   ['videos', 'quote_id', 'SET NULL'],
+  ['news_reports', 'user_id', 'CASCADE'], ['news_reports', 'quote_id', 'CASCADE'], ['news_reports', 'reviewed_by', 'SET NULL'],
 ]
 
 const client = await getPool().connect()
@@ -136,6 +139,8 @@ try {
   const replyId = generateId()
   const likeId = generateId()
   const reportId = generateId()
+  const newsReportId = generateId()
+  const quoteId = randomUUID()
   const telemetryId = generateId()
   const appearanceId = 'global'
 
@@ -163,6 +168,12 @@ try {
   await client.query('INSERT INTO comment_likes (id,comment_id,user_id) VALUES ($1,$2,$3)', [likeId, replyId, userId])
   await expectConstraintFailure('INSERT INTO comment_likes (id,comment_id,user_id) VALUES ($1,$2,$3)', [generateId(), replyId, userId])
   await client.query('INSERT INTO reports (id,user_id,video_id,reviewed_by) VALUES ($1,$2,$3,$4)', [reportId, userId, videoId, reviewerId])
+  await client.query('INSERT INTO quotes (id,slug) VALUES ($1,$2)', [quoteId, `schema-${quoteId}`])
+  await client.query('INSERT INTO news_reports (id,user_id,quote_id,reason,reviewed_by) VALUES ($1,$2,$3,$4,$5)', [newsReportId, userId, quoteId, 'misinformation', reviewerId])
+  await expectConstraintFailure('INSERT INTO news_reports (id,user_id,quote_id,reason) VALUES ($1,$2,$3,$4)', [generateId(), userId, quoteId, 'misinformation'])
+  await expectConstraintFailure('INSERT INTO news_reports (id,user_id,quote_id,reason) VALUES ($1,$2,$3,$4)', [generateId(), reviewerId, quoteId, 'unknown_reason'])
+  await expectConstraintFailure("INSERT INTO news_reports (id,user_id,quote_id,reason,status) VALUES ($1,$2,$3,$4,'invalid')", [generateId(), reviewerId, quoteId, 'misattribution'])
+  await expectConstraintFailure('INSERT INTO news_reports (id,user_id,quote_id,reason) VALUES ($1,$2,$3,$4)', [generateId(), reviewerId, randomUUID(), 'misattribution'])
   const appearanceUpdate = await client.query('UPDATE site_appearance_settings SET updated_by=$1 WHERE id=$2', [reviewerId, appearanceId])
   if (appearanceUpdate.rowCount === 0) await client.query('INSERT INTO site_appearance_settings (id,updated_by) VALUES ($1,$2)', [appearanceId, reviewerId])
   await expectConstraintFailure('INSERT INTO reports (id,user_id,video_id) VALUES ($1,$2,$3)', [generateId(), userId, videoId])

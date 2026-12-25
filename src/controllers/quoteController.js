@@ -3,6 +3,7 @@ import { getQuoteInteraction, getQuoteLibrary, setQuoteLike, setQuoteSave } from
 import { createQuoteGuestId, issueQuoteGuestCookie, readQuoteGuestId } from '../utils/quoteGuestIdentity.js'
 import { recordQuoteRead } from '../services/quoteReadService.js'
 import { recordQuoteShare } from '../services/quoteShareService.js'
+import { getMyNewsReportState, submitNewsReport } from '../services/newsReportService.js'
 
 export const MAX_QUOTE_SEARCH_LENGTH = 100
 
@@ -75,6 +76,38 @@ export const getQuoteById = async (req, res) => {
 
 const interactionError = (res, error, fallback) => res.status(error?.statusCode || 500)
   .json({ success: false, message: error?.message || fallback })
+
+export const createNewsReport = async (req, res) => {
+  const body = req.body
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || Object.keys(body).length !== 1 || !Object.hasOwn(body, 'reason')) {
+    return res.status(400).json({ success: false, message: 'Request body must contain only reason' })
+  }
+  try {
+    const report = await submitNewsReport({ userId: String(req.user?.id || ''), quoteId: req.params.id, reason: body.reason })
+    return res.status(201).json({ success: true, data: report })
+  } catch (error) {
+    const known = {
+      InvalidUserId: [401, 'Unauthorized'],
+      InvalidQuoteId: [400, 'Invalid quote ID'],
+      InvalidNewsReportReason: [400, 'Invalid news report reason'],
+      QuoteNotFound: [404, 'Quote not found'],
+      DuplicateNewsReport: [409, 'You have already reported this news post'],
+    }
+    const [status, message] = known[error.message] || [500, 'Could not submit report']
+    return res.status(status).json({ success: false, message })
+  }
+}
+
+export const getMyNewsReport = async (req, res) => {
+  try {
+    const hasReported = await getMyNewsReportState({ userId: req.user?.id || null, quoteId: req.params.id })
+    return res.status(200).json({ success: true, data: { hasReported } })
+  } catch (error) {
+    if (error.message === 'InvalidQuoteId') return res.status(400).json({ success: false, message: 'Invalid quote ID' })
+    return res.status(500).json({ success: false, message: 'Could not load report state' })
+  }
+}
 
 export const getQuoteInteractions = async (req, res) => {
   try {
