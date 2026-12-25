@@ -16,10 +16,10 @@ export const recordPublishedQuoteShare = async ({ quoteId, eventId, platform }) 
 
   if (!inserted.length) {
     const { rows: existing } = await client.query(
-      'SELECT quote_id, platform FROM quote_share_events WHERE event_id=$1::uuid',
+      'SELECT quote_id FROM quote_share_events WHERE event_id=$1::uuid',
       [eventId]
     )
-    if (!existing[0] || String(existing[0].quote_id) !== String(quoteId) || existing[0].platform !== platform) {
+    if (!existing[0] || String(existing[0].quote_id) !== String(quoteId)) {
       return { conflict: true }
     }
     return { shareCount: Number(quoteRows[0].share_count), counted: false }

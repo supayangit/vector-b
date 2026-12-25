@@ -177,7 +177,10 @@ export const recordQuoteShareEvent = async (req, res) => {
     return res.status(400).json({ success: false, message: 'Request body must contain eventId and platform' })
   }
   try {
-    const data = await recordQuoteShare({ quoteId: req.params.id, eventId: body.eventId, platform: body.platform })
+    const userId = req.user?.id ? String(req.user.id) : ''
+    const guestId = req.quoteGuestId || readQuoteGuestId(req)
+    const actorId = userId ? `user:${userId}` : guestId ? `guest:${guestId}` : ''
+    const data = await recordQuoteShare({ quoteId: req.params.id, eventId: body.eventId, platform: body.platform, actorId })
     return res.status(200).json({ success: true, data })
   } catch (error) { return interactionError(res, error, 'Could not record quote share') }
 }

@@ -6,7 +6,7 @@ import app from '../app.js'
 import { closePool, getPool } from '../config/pg.js'
 import { recordQuoteShare } from '../services/quoteShareService.js'
 
-const api = request(app)
+const api = request.agent(app)
 const marker = `quote-share-${randomUUID()}`
 const quotes = {}
 
@@ -16,7 +16,7 @@ test('quote share service validates event identifiers and platform allowlist', a
   await assert.rejects(recordQuoteShare({ quoteId: randomUUID(), eventId: randomUUID(), platform: 'unknown' }), { statusCode: 400 })
 })
 
-test('published article share actions persist atomically and deduplicate by event ID', async (t) => {
+test('published article share actions persist atomically and count once per viewer and article', async (t) => {
   const pool = getPool()
   try {
     for (const status of ['published', 'draft', 'retracted']) {
@@ -34,7 +34,7 @@ test('published article share actions persist atomically and deduplicate by even
     })
 
     const publishedId = quotes.published
-    const share = (eventId, platform = 'facebook', id = publishedId) => api.post(`/api/quotes/${id}/share`).send({ eventId, platform })
+    const share = (eventId, platform = 'facebook', id = publishedId, client = api) => client.post(`/api/quotes/${id}/share`).send({ eventId, platform })
     const firstEvent = randomUUID()
     const first = await share(firstEvent).expect(200)
     assert.deepEqual(first.body.data, { quoteId: publishedId, shareCount: 1, counted: true })
@@ -42,10 +42,14 @@ test('published article share actions persist atomically and deduplicate by even
     assert.deepEqual(retry.body.data, { quoteId: publishedId, shareCount: 1, counted: false })
 
     const concurrentEvent = randomUUID()
-    const sameEventRequests = await Promise.all(Array.from({ length: 8 }, () => share(concurrentEvent, 'telegram')))
+    const sameEventRequests = await Promise.all(Array.from({ length: 8 }, (_, index) => share(randomUUID(), index % 2 ? 'telegram' : 'whatsapp')))
     assert(sameEventRequests.every((response) => response.status === 200))
-    assert.equal(sameEventRequests.filter((response) => response.body.data.counted).length, 1)
-    await share(concurrentEvent, 'whatsapp').expect(409)
+    assert.equal(sameEventRequests.filter((response) => response.body.data.counted).length, 0)
+    assert(sameEventRequests.every((response) => response.body.data.shareCount === 1))
+    const anotherViewer = request.agent(app)
+    const otherViewerShare = await share(concurrentEvent, 'telegram', publishedId, anotherViewer).expect(200)
+    assert.deepEqual(otherViewerShare.body.data, { quoteId: publishedId, shareCount: 2, counted: true })
+    await share(randomUUID(), 'whatsapp').expect(200)
     await share(concurrentEvent, 'telegram', randomUUID()).expect(404)
 
     const detail = await api.get(`/api/quotes/id/${publishedId}`).expect(200)
